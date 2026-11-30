@@ -7,7 +7,7 @@ import { paintAmbiance } from '../../kit/js/ambiance-pose.js';
 import { hostContract } from '../../kit/js/host.js';
 import { STRINGS } from './strings.js';
 import { KINDS, LAYOUT_KINDS, TABLE_SOURCED_KINDS, FIXED_LIST_KINDS, mapFeatureEnabled, LEAFLET_CDN_URL, LEAFLET_CDN_CSS, LEAFLET_CDN_JS_INTEGRITY, LEAFLET_CDN_CSS_INTEGRITY } from './kinds.js';
-import { singleValueOf, isAnswered, renderExtraQuestion, renderNativeField, onSubmit, conditionMet, reservationOk, splitIntoPages, wirePages, wireConditions, resolveFormTitle, hasPendingFillAnswers, renderFill, successActions } from './respond.js';
+import { singleValueOf, isAnswered, renderExtraQuestion, renderNativeField, onSubmit, testSkipsRequired, conditionMet, reservationOk, splitIntoPages, wirePages, wireConditions, resolveFormTitle, hasPendingFillAnswers, renderFill, successActions } from './respond.js';
 import {
   questionSummary, conditionSourceCandidates, renderCardBody, saveQuestionFromCard,
   customizeNativeField, resetQuestions, createEmptyForm, populateFormPicker, generate, saveConfig,
@@ -3076,6 +3076,28 @@ export async function runTests() {
     await tick();
     assertEqual('l’envoi est refusé avec son explication', $('fill-status').textContent, I18n.t('form.respond.previewNoSubmit'));
     assert('…et rien n’est posté', !methods.includes('POST'));
+    // Mode test du concepteur : bouton présent et tourné d'office (il peut modifier le document), sauf en mode
+    // interne, où des personnes répondent pour de vrai ; son propre choix survit à un nouvel affichage.
+    const reAfficher = async () => { await renderFill(); for (let i = 0; i < 40 && !$('fill-card').querySelector('#preview-finish'); i++) await tick(); await tick(); };
+    state.testSkipTouched = false;
+    try {
+      assertEqual('concepteur : barre d’outils visible, « Mode test » tourné', [!$('fill-toolbar').classList.contains('hidden'), $('test-skip-required').checked, state.testSkipRequired], [true, true, true]);
+      assert('…et le rappel « non exigés pour vous » est affiché', !$('test-skip-note').classList.contains('hidden'));
+      state.options = { ...state.options, internalMode: true };
+      await reAfficher();
+      assertEqual('mode interne : éteint par défaut (de vraies personnes y répondent)', [$('test-skip-required').checked, state.testSkipRequired], [false, false]);
+      assert('…rappel masqué', $('test-skip-note').classList.contains('hidden'));
+      $('test-skip-required').click();
+      assertEqual('le concepteur le tourne lui-même : pris en compte tout de suite', [state.testSkipRequired, state.testSkipTouched, $('test-skip-note').classList.contains('hidden')], [true, true, false]);
+      await reAfficher();
+      assertEqual('…et son choix survit au réaffichage, même en mode interne', $('test-skip-required').checked, true);
+      $('test-skip-required').click();
+      assertEqual('éteint de nouveau', [state.testSkipRequired, $('test-skip-note').classList.contains('hidden')], [false, true]);
+    } finally {
+      state.testSkipTouched = false;
+      state.options = { ...state.options, internalMode: false };
+      await reAfficher();
+    }
     // « Terminer la publication » ramène à l'éditeur, guide ouvert.
     $('fill-card').querySelector('#preview-finish').click();
     await new Promise(r => setTimeout(r, 250));
@@ -4623,6 +4645,98 @@ export async function runTests() {
     assertEqual('question annexe texte obligatoire remplie d’espaces -> invalide', formEl.querySelector('[data-extra="q1"]').classList.contains('invalid'), true);
     assertEqual('oui/non obligatoire non cochée -> invalide', formEl.querySelector('[data-extra="q2"]').classList.contains('invalid'), true);
     assertEqual('aucun envoi tant que des champs obligatoires ne sont pas valides', submitted, false);
+  });
+
+  // Mode test du concepteur (demande d'Antoine, 30 nov) : pour tester un formulaire sans tout remplir, qui peut
+  // modifier le document n'est plus bloqué par « obligatoire » (ni à « Suivant » ni à l'envoi). Jamais un visiteur.
+  await group('mode test du concepteur : « obligatoire » ne bloque ni l’envoi ni « Suivant » pour qui peut modifier le document, jamais pour un visiteur', async () => {
+    const savedFetch = window.fetch;
+    const savedState = { canEdit: state.canEdit, skip: state.testSkipRequired, options: state.options };
+    const form = { formTableId: 'Reponses', formFieldsById: {} };
+    const link = { api: 'https://fake/api/s/KEY' };
+    const extraQuestions = [
+      { id: 'q1', kind: 'text', label: 'Nom', required: true, writeTable: 'Reponses', writeCol: 'Nom' },
+      { id: 'q2', kind: 'bool', label: 'Accord', required: true, writeTable: 'Reponses', writeCol: 'Accord' },
+      { id: 'q3', kind: 'text', label: 'Ville', required: false, writeTable: 'Reponses', writeCol: 'Ville' },
+    ];
+    const envoi = async () => {
+      const formEl = mount(document.createElement('form'));
+      formEl.innerHTML = `<input type="text" name="_website" value="" style="display:none">
+        <div class="q pv-q" data-native="1" data-type="Text" data-col="NomNatif" data-required="1"><input type="text"></div>
+        ${extraQuestions.map(renderExtraQuestion).join('')}<span id="fill-status"></span><button type="submit"></button>`;
+      formEl.querySelector('#eq-q3').value = 'Lyon'; // la seule réponse donnée
+      let posted = null;
+      window.fetch = async (url, init) => { if (String(url).includes('/tables/Reponses/records')) posted = JSON.parse(init.body); return { ok: true, json: async () => ({ records: [{ id: 7 }] }) }; };
+      await onSubmit({ preventDefault() {}, target: formEl }, form, link, extraQuestions);
+      await tick();
+      return { formEl, posted };
+    };
+    try {
+      state.options = {};
+      // 1. La règle elle-même : il faut pouvoir modifier le document ET avoir le bouton tourné.
+      state.canEdit = false; state.testSkipRequired = true;
+      assertEqual('visiteur (pas de droit de modification), même bouton tourné : jamais', testSkipsRequired(), false);
+      state.canEdit = true; state.testSkipRequired = false;
+      assertEqual('concepteur, bouton éteint : non', testSkipsRequired(), false);
+      state.testSkipRequired = true;
+      assertEqual('concepteur, bouton tourné : oui', testSkipsRequired(), true);
+
+      // 2. Envoi : mode test actif -> la réponse part avec ce qui est rempli, sans marque « invalide ».
+      let r = await envoi();
+      assertEqual('mode test : l’envoi a lieu malgré 3 obligatoires vides', !!r.posted, true);
+      assertEqual('mode test : seul ce qui est rempli part', r.posted?.records?.[0]?.fields, { Ville: 'Lyon', Accord: false });
+      assertEqual('mode test : aucune marque « invalide »', r.formEl.querySelectorAll('.invalid').length, 0);
+
+      // 3. Concepteur, bouton éteint : comme un répondant, bloqué.
+      state.testSkipRequired = false;
+      r = await envoi();
+      assertEqual('bouton éteint : rien n’est envoyé', r.posted, null);
+      assertEqual('bouton éteint : les 3 obligatoires sont marqués', r.formEl.querySelectorAll('.invalid').length, 3);
+
+      // 4. Visiteur : bloqué, même si le réglage traînait à vrai.
+      state.canEdit = false; state.testSkipRequired = true;
+      r = await envoi();
+      assertEqual('visiteur : rien n’est envoyé', r.posted, null);
+      assertEqual('visiteur : les 3 obligatoires sont marqués', r.formEl.querySelectorAll('.invalid').length, 3);
+
+      // 5. Navigation page par page : « Suivant » passe en mode test, bloque sinon.
+      const pagesQuestions = [
+        { id: 'p1', kind: 'text', label: 'Nom', required: true },
+        { id: 'brk', kind: 'page', label: 'Page 2', condition: null },
+        { id: 'p2', kind: 'text', label: 'Détail' },
+      ];
+      const pages = splitIntoPages(pagesQuestions);
+      const dessinePages = () => {
+        const card = mount(document.createElement('div'));
+        card.innerHTML = `<form id="f">
+          <div class="pv-page" data-page-index="0">${renderExtraQuestion(pages[0].items[0])}</div>
+          <div class="pv-page" data-page-index="1" hidden>${renderExtraQuestion(pages[1].items[0])}</div>
+          <p id="pv-page-indicator"></p>
+          <div class="pv-pager-nav"><button type="button" id="pv-prev" class="hidden">Précédent</button><button type="button" id="pv-next">Suivant</button></div>
+          <button type="submit" id="pv-submit-btn" class="hidden">Envoyer</button>
+        </form>`;
+        wirePages(card, pages, pagesQuestions);
+        return card;
+      };
+      state.canEdit = true; state.testSkipRequired = true;
+      let card = dessinePages();
+      $('pv-next').click();
+      assertEqual('mode test : « Suivant » passe à la page 2 sans remplir « Nom »', card.querySelector('.pv-page[data-page-index="1"]').hidden, false);
+      assertEqual('mode test : « Nom » n’est pas marqué', card.querySelector('[data-extra="p1"]').classList.contains('invalid'), false);
+      state.testSkipRequired = false;
+      card = dessinePages();
+      $('pv-next').click();
+      assertEqual('bouton éteint : « Suivant » reste sur la page 1', card.querySelector('.pv-page[data-page-index="0"]').hidden, false);
+      assertEqual('bouton éteint : « Nom » est marqué', card.querySelector('[data-extra="p1"]').classList.contains('invalid'), true);
+      // Tourner le bouton APRÈS un refus : le clic suivant passe et efface la marque déjà posée.
+      state.testSkipRequired = true;
+      $('pv-next').click();
+      assertEqual('le bouton tourné après un refus : « Suivant » passe', card.querySelector('.pv-page[data-page-index="1"]').hidden, false);
+      assertEqual('…et la marque posée avant est effacée', card.querySelector('[data-extra="p1"]').classList.contains('invalid'), false);
+    } finally {
+      window.fetch = savedFetch;
+      state.canEdit = savedState.canEdit; state.testSkipRequired = savedState.skip; state.options = savedState.options;
+    }
   });
 
   await group('I18n : chaque clé du dictionnaire (kit.* et form.*) a le français et l\'anglais', () => {

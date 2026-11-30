@@ -69,6 +69,14 @@ Reste non vérifié : le comportement précis sur l'instance DINUM elle-même (v
 éventuelles règles d'accès ou en-têtes spécifiques à cette instance) — le test ci-dessus couvre le
 même moteur Grist mais pas cette instance précise.
 
+## Mode test du concepteur et mode interne
+
+Le bouton « Mode test : ignorer les questions obligatoires » (barre du haut du formulaire, visible de qui peut
+modifier le document) est **éteint d'office quand le mode interne est activé** : les personnes à qui on réserve des
+questions ont un accès en écriture au document et répondent pour de vrai sur cette même page, leurs réponses
+obligatoires doivent rester exigées. Le concepteur qui veut tester peut le tourner lui-même ; son choix tient
+jusqu'au rechargement de la page.
+
 ## Où c'est implémenté
 
 - `poc/js/grist-meta.js` : `ensureRespondentProbeTable` (table technique), `probeRespondentIdentity`

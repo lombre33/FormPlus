@@ -290,6 +290,21 @@ de la Definition à la sauvegarde suivante. Zéro violation de la politique. Il 
 logo restait vide quand on ouvrait Paramètres d'un formulaire construit sans passer par le remplissage des champs
 (`showEditorTab` le monte désormais à la première visite). Écrit un formulaire et une table `LogosTest` (un fichier).
 
+## Mode test du concepteur : les questions obligatoires ne bloquent pas son essai (30 nov 2026)
+
+`e2e-test-mode.js` (sans `FORMPLUS_CSP`, même banc) joue la demande d'Antoine : dans Grist, **qui peut modifier le
+document** teste son formulaire sans remplir les questions obligatoires. Parcours guidé complet, puis un formulaire à
+deux pages (une obligatoire sur chacune, un saut de page). Dans le cadre du widget, « Voir le formulaire » : le bouton
+« Mode test : ignorer les questions obligatoires » est là et tourné, « Suivant » passe la page 1 vide, l'envoi part
+page 2 vide et la ligne arrive dans la table. Après rechargement le bouton est de nouveau tourné d'office ; éteint,
+le même concepteur est bloqué comme un répondant (« Suivant » refusé, question marquée, aucune ligne de plus), et
+le rallumer efface la marque. Un visiteur anonyme sur l'adresse à diffuser, puis le concepteur connecté qui ouvre
+cette adresse hors de Grist (pas de droit de modification par cette page), n'ont **ni bouton ni dispense** : « Suivant »
+refusé, envoi refusé, aucune ligne enregistrée. 26 contrôles. Le droit vient de `probeCanEdit` (une vraie colonne
+ajoutée puis retirée), jamais d'un indicateur déclaratif. En **mode interne** le bouton est éteint d'office (des
+personnes qui ont un accès en écriture y répondent pour de vrai) ; la personne peut le tourner elle-même.
+Écrit un formulaire et une table `Guide…` (une ligne).
+
 ## Connexion à Grist qui arrive après les 4 s de `main.js` (18 nov 2026, consigne GFS 032)
 
 `e2e-late-connection.js` répond à la question de la consigne 032 : quand `grist.onOptions` arrive après le minuteur de
@@ -471,6 +486,7 @@ tester la suite du transport 1 en anonyme.
 - `e2e-late-connection.js` — connexion à Grist tardive, avec ou sans GFS (voir plus haut).
 - `serveur-csp.js`, `e2e-public-form.js` et `e2e-relais-violations.js` — la politique de sécurité appliquée pour de bon, les deux pages statiques sous cette politique, et le relais S8 vers GFS (voir plus haut).
 - `e2e-model.js` — « Nouveau > Depuis un modèle » de GFS, de l'ouverture au visiteur anonyme (voir plus haut).
+- `e2e-test-mode.js` — mode test du concepteur : « obligatoire » ne le bloque pas dans Grist, bloque toujours un visiteur (voir plus haut).
 - `modeles-captures.js` — les vignettes des modèles (voir plus haut).
 - `start-grist-test.sh` — le script de démarrage.
 - `grist_test_doc.py` — crée/recrée le document de test (appelé par le

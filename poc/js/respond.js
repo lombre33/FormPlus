@@ -408,6 +408,22 @@ function pageEligible(page, extraQuestions) {
   return conditionMet(page.condition, extraQuestions);
 }
 
+// Mode test du concepteur : vrai seulement pour quelqu'un qui peut modifier le document (state.canEdit,
+// mesuré par probeCanEdit : jamais un visiteur du lien public, jamais une session de partage) ET dont le
+// bouton « Mode test » est tourné (renderFill le pose, voir testSkipDefault). Alors « obligatoire » ne
+// bloque ni « Suivant » (wirePages) ni l'envoi (onSubmit) : tester un formulaire long ne demande plus de
+// tout remplir. Le comportement du répondant n'est pas touché : lui n'a pas ce bouton, et canEdit y est faux.
+export function testSkipsRequired() {
+  return state.canEdit === true && state.testSkipRequired === true;
+}
+
+// Valeur du bouton au premier affichage : activé pour le concepteur, sauf en mode interne, où des personnes
+// qui ont un accès en écriture au document répondent pour de vrai sur cette page (voir docs/09-mode-interne.md) :
+// leurs réponses obligatoires restent exigées, à moins que la personne ne tourne elle-même le bouton.
+function testSkipDefault() {
+  return state.canEdit === true && !state.options?.internalMode;
+}
+
 // Un champ obligatoire compte comme "manquant" avec les mêmes règles que la validation finale
 // (onSubmit) : repli sur isAnswered (déjà testée pour chaque type), sauf Oui/non, qui isAnswered
 // considère toujours répondu (choix volontaire, voir son commentaire) alors qu'onSubmit, lui,
@@ -527,7 +543,8 @@ export function wirePages(card, pages, extraQuestions) {
   prevBtn.addEventListener('click', () => { const i = nextEligible(current, -1); if (i !== -1) show(i); });
   nextBtn.addEventListener('click', () => {
     const el = pageEl(current);
-    const missing = [...el.querySelectorAll('.q[data-required="1"]')].filter(isRequiredFieldMissing);
+    // Mode test du concepteur : aucune question n'est jugée manquante (le reste retire les marques invalid).
+    const missing = testSkipsRequired() ? [] : [...el.querySelectorAll('.q[data-required="1"]')].filter(isRequiredFieldMissing);
     missing.forEach(q => q.classList.add('invalid'));
     el.querySelectorAll('.q[data-required="1"]').forEach(q => { if (!missing.includes(q)) q.classList.remove('invalid'); });
     if (missing.length) { missing[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
@@ -670,6 +687,11 @@ export async function renderFill({ fragmentLink = fragmentFormLink } = {}) {
   state.canEdit = await probeCanEdit(state.options?.vsId ?? link.vsId);
   diag({ event: 'canEdit', canEdit: state.canEdit });
   $('fill-toolbar').classList.toggle('hidden', !state.canEdit);
+  // Mode test : un visiteur ne l'a jamais ; le concepteur l'a par défaut (sauf mode interne, voir testSkipDefault),
+  // et son choix, une fois fait, survit aux réaffichages (retour de la configuration).
+  if (!state.canEdit) state.testSkipRequired = false;
+  else if (!state.testSkipTouched) state.testSkipRequired = testSkipDefault();
+  $('test-skip-required').checked = state.testSkipRequired === true;
 
   // Mode interne (réservation de questions par identité, voir kinds réservées plus bas) :
   // seulement si le widget tourne réellement dans Grist (window.grist, jamais pour le lien public
@@ -723,7 +745,7 @@ export async function renderFill({ fragmentLink = fragmentFormLink } = {}) {
     </div>
     <div class="respond-body">
       ${preview ? `<div class="pv-preview-note" role="note"><span>${I18n.t('form.respond.previewNote')}</span><button type="button" class="primary" id="preview-finish">${I18n.t('form.respond.previewFinishBtn')}</button></div>` : ''}
-      <p class="muted">${I18n.t('form.respond.requiredFieldsNote')}</p>
+      <p class="muted">${I18n.t('form.respond.requiredFieldsNote')} <strong id="test-skip-note" class="${testSkipsRequired() ? '' : 'hidden'}">${I18n.t('form.respond.testSkipRequiredNote')}</strong></p>
       <form id="f" novalidate>
         ${paginated ? '' : nativeRows}
         ${extraRows ? (paginated ? extraRows : `<hr class="divider">${extraRows}`) : ''}
@@ -871,6 +893,15 @@ export async function renderFill({ fragmentLink = fragmentFormLink } = {}) {
     $('f').addEventListener('change', () => updateProgress($('f')));
     updateProgress($('f'));
   }
+
+  // Affectation (pas addEventListener) : le bouton est dans widget.html, renderFill repasse ici à chaque affichage.
+  $('test-skip-required').onchange = (ev) => {
+    state.testSkipRequired = ev.target.checked;
+    state.testSkipTouched = true;
+    $('test-skip-note')?.classList.toggle('hidden', !testSkipsRequired());
+    // Les marques « obligatoire » déjà posées ne se justifient plus une fois le mode test activé.
+    if (testSkipsRequired()) card.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
+  };
 
   $('f').addEventListener('submit', preview
     ? (ev) => { ev.preventDefault(); $('fill-status').textContent = I18n.t('form.respond.previewNoSubmit'); }
@@ -1026,6 +1057,12 @@ export async function onSubmit(ev, form, link, extraQuestions) {
     fieldsByTable[q.writeTable][q.writeCol] = value;
   }
 
+  // Mode test du concepteur : « obligatoire » est la seule chose qui rend `valid` faux ci-dessus ; on en
+  // efface les marques et l'envoi continue avec ce qui est rempli (les champs vides restent absents).
+  if (!valid && testSkipsRequired()) {
+    formEl.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
+    valid = true;
+  }
   if (!valid) { formEl.querySelector('.invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
 
   const btn = formEl.querySelector('button[type=submit]');

@@ -604,6 +604,12 @@ export const STRINGS = {
   'form.respond.untitledForm': { fr: 'Formulaire sans titre', en: 'Untitled form' },
   'form.respond.linkUnreadable': { fr: 'Lien de formulaire illisible.', en: 'Unreadable form link.' },
   'form.respond.requiredFieldsNote': { fr: 'Les champs marqués * sont obligatoires.', en: 'Fields marked * are required.' },
+  'form.respond.testSkipRequired': { fr: 'Mode test : ignorer les questions obligatoires', en: 'Test mode: skip required questions' },
+  'form.respond.testSkipRequiredHint': {
+    fr: 'Réservé à vous qui concevez le formulaire : vous pouvez passer les pages et envoyer sans remplir les questions obligatoires. Les personnes qui répondent via le lien public ne sont pas concernées.',
+    en: 'For you, the form’s designer only: you can move on and send without filling the required questions. People answering through the public link are not affected.',
+  },
+  'form.respond.testSkipRequiredNote': { fr: 'Mode test : non exigés pour vous.', en: 'Test mode: not enforced for you.' },
   'form.respond.honeypotLabel': { fr: 'Ne pas remplir', en: 'Leave this blank' },
   'form.respond.sending': { fr: 'Envoi…', en: 'Sending…' },
   'form.respond.warningTables': { fr: '{n|table|tables} : {list}', en: '{n|table|tables}: {list}' },

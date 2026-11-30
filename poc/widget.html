@@ -212,7 +212,10 @@
   </div>
 
   <div id="fill" class="hidden">
-    <div class="toolbar" id="fill-toolbar"><button id="edit" type="button" data-i18n="form.respond.configBtn">Configuration</button></div>
+    <div class="toolbar" id="fill-toolbar">
+      <label class="toggle toolbar-toggle" data-i18n-title="form.respond.testSkipRequiredHint" title="Réservé à vous qui concevez le formulaire : vous pouvez passer les pages et envoyer sans remplir les questions obligatoires. Les personnes qui répondent via le lien public ne sont pas concernées."><input type="checkbox" id="test-skip-required"><span class="toggle-track"><span class="toggle-thumb"></span></span><span data-i18n="form.respond.testSkipRequired">Mode test : ignorer les questions obligatoires</span></label>
+      <button id="edit" type="button" data-i18n="form.respond.configBtn">Configuration</button>
+    </div>
     <div class="theme-row"><button id="themeToggle" type="button" class="icon-btn" data-i18n-title="form.themeToggleTitle" title="Changer de thème"></button></div>
     <div id="progress" class="hidden">
       <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>

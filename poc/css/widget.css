@@ -68,6 +68,8 @@
   .err { color: var(--danger-ink); }
   .url { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; overflow-wrap: anywhere; word-break: break-all; background: var(--bg); padding: 10px 12px; border-radius: var(--radius-input, 7px); border: var(--bw, 1px) solid var(--border); }
   .toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+  .toolbar { align-items: center; flex-wrap: wrap; }
+  .toolbar-toggle { margin: 0 auto 0 0; font-size: .82rem; color: var(--text-muted); }
   .hidden { display: none !important; }
   .center { text-align: center; }
   .divider { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }

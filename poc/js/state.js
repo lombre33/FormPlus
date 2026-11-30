@@ -8,6 +8,12 @@ export const state = {
   formRowTitle: undefined, // formTitle lu ou écrit en dernier pour formRowVsId (consigne 009) : sert à savoir si la personne a changé le titre, sans jamais remettre un nom que GFS aurait posé
   connected: false,
   canEdit: true,
+  // Mode test du concepteur (voir testSkipsRequired, respond.js) : les questions obligatoires ne bloquent ni
+  // « Suivant » ni l'envoi. Vrai seulement pour quelqu'un qui peut modifier le document (canEdit) ; posé par
+  // renderFill, jamais par un visiteur. testSkipTouched : la personne a elle-même tourné le bouton, son choix
+  // n'est plus remplacé par le réglage par défaut au prochain affichage.
+  testSkipRequired: false,
+  testSkipTouched: false,
   stayOnConfig: false, // après une génération, rester sur l'écran de configuration pour copier l'adresse
   currentLink: null,   // lien du formulaire natif, analysé
   currentFormSection: null, // { id (vsId), viewRef, tableRef }, table du formulaire
