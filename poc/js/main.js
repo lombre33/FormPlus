@@ -17,14 +17,14 @@ import { applyBranding, updateThemeToggleIcon } from './theme.js';
 import { STRINGS } from './strings.js';
 import { diag, hashParams, fragmentFormLink } from './diag.js';
 import { decideStartScreen } from './links.js';
-import { resolveMyDefinition, loadDefinitionByRowId, closeManagedFormPublicLink, duplicateManagedForm } from './grist-meta.js';
+import { resolveMyDefinition, loadDefinitionByRowId, closeManagedFormPublicLink, duplicateManagedForm, updateNames } from './grist-meta.js';
 import { state } from './state.js';
 import { showConfig, showModelPanel, showStartNotice } from './config-editor.js';
 import { findModel, MODEL_TYPE } from './templates.js';
 import { renderFill, hasPendingFillAnswers } from './respond.js';
 import { loadPluginApi } from './plugin-loader.js';
 
-// La ligne de FormPlus_Formulaires ouverte, gardée chez GFS (consigne GFS 010, point 4) : un
+// La ligne de la table des formulaires (FormPlus_Forms) ouverte, gardée chez GFS (consigne GFS 010, point 4) : un
 // rechargement du cadre (notamment après un changement de langue, voir plus bas) n'a plus
 // d'ouverture à donner (GfsLink.opening() devient nul), donc rien d'autre ne permettrait de
 // rouvrir le même formulaire - resolveMyDefinition() reste ambiguë dans GFS (consigne 008).
@@ -156,7 +156,7 @@ $('themeToggle').addEventListener('click', () => {
     // ce correctif (écart relevé par l'audit du 21 sept 2026), le code sortait toujours avant de
     // lire ce fragment : le secours promis ne fonctionnait en fait jamais. renderFill() ne
     // dépend pas de `grist` pour lire le formulaire (fetch direct de l'API REST publique) ; les
-    // questions supplémentaires s'y ajoutent aussi, via FormPlus_Formulaires (consigne 007).
+    // questions supplémentaires s'y ajoutent aussi, via la table des formulaires (consigne 007).
     if (fragmentFormLink) { await renderFill(); return; }
     show('standalone');
     return;
@@ -218,7 +218,7 @@ $('themeToggle').addEventListener('click', () => {
       GfsLink.onClose(async () => confirmLeaveIfPending());
       // Consigne GFS 020 (kit 0.10.0) : GFS met un fichier à la corbeille depuis son explorateur -
       // ferme son lien public (closeManagedFormPublicLink, grist-meta.js) avant que GFS ne retire sa
-      // ligne de FormPlus_Formulaires (qu'il garde lui-même, pour la restaurer). Jamais le fichier
+      // ligne de la table des formulaires (qu'il garde lui-même, pour la restaurer). Jamais le fichier
       // qu'affiche CE cadre forcément : fichier.id vient de l'explorateur, pas de state.formRowId.
       GfsLink.onDelete(async ({ fichier }) => {
         try {
@@ -256,9 +256,13 @@ $('themeToggle').addEventListener('click', () => {
     state.connected = true; clearTimeout(timeout);
     // Les verbes et le contexte de GFS sont installés (ou GFS n'héberge pas ce cadre) avant de décider quoi afficher.
     await gfsSetup;
+    // Consigne GFS 040 : les noms du document (FormPlus_Forms ou FormPlus_Formulaires, selon qu'il a été mis à jour) sont relus AVANT de lire une table par son nom ;
+    // s'il reste des noms d'avant, la fenêtre commune du kit les passe en anglais (seulement pour qui est propriétaire, jamais en silence). Ne bloque jamais l'app :
+    // un refus, un autre rôle ou une panne la laissent continuer sur les noms que le document a (les deux jeux se lisent).
+    await updateNames();
     // La porte "ouvrir" de GFS (consigne GFS 010, point 2) décide avant tout le reste : un cadre
     // neuf que GFS vient d'ouvrir sur un formulaire précis (fichier.id, l'identifiant de sa ligne
-    // dans FormPlus_Formulaires), ou, à défaut (cadre rechargé : GfsLink.opening() redevient nul),
+    // dans la table des formulaires), ou, à défaut (cadre rechargé : GfsLink.opening() redevient nul),
     // le formulaire gardé comme ouvert avant le rechargement (GFS_OPEN_ROW_KEY). resolveMyDefinition
     // (self.id) reste le repli hors GFS, et dans GFS tant qu'aucun des deux n'a encore rien dit.
     let opened = false;
@@ -280,7 +284,7 @@ $('themeToggle').addEventListener('click', () => {
     if (!isNew && !opened) {
       // Depuis la consigne 007, plus de lecture de `opts` (grist.onOptions ne garde ici que son
       // rôle de signal "connecté", le courtier de GFS le rend de toute façon inerte) : la
-      // Definition de cette instance vient de FormPlus_Formulaires (ou, repli, des réglages de vue
+      // Definition de cette instance vient de la table des formulaires (ou, repli, des réglages de vue
       // d'un formulaire pas encore migré) — voir resolveMyDefinition.
       state.options = await resolveMyDefinition();
     }

@@ -107,7 +107,7 @@ widget (le lien vient du bouton de Grist lui-même, lu dans le presse-papiers),
 fenêtre d'accord du kit, éditeur ; puis la variante « page cliquée dans la barre
 latérale » (le widget se recharge, le guide est repris à l'étape 2, déjà publié). 21 contrôles,
 code de sortie non nul au premier échec, captures dans le dossier donné en
-argument. Le script retire lui-même les lignes de `FormPlus_Formulaires` pour la
+argument. Le script retire lui-même les lignes de `FormPlus_Forms` pour la
 variante (un widget qui a déjà un formulaire rouvre celui-ci) : le document de
 test s'en trouve changé, `start-grist-test.sh` le recrée à neuf.
 
@@ -138,7 +138,7 @@ Grist y montre « Publier » au lieu de « Partager »), Partager > Copier le li
 mode rattachement (aucune section de plus), puis **un visiteur anonyme** (autre contexte de navigateur)
 répond par l'adresse à diffuser et sa réponse arrive dans la table ; enfin la variante « publier d'abord,
 construire ensuite » (bandeau « il manque le lien »). 34 contrôles. Comme `e2e-onboarding.js`, il change le
-document de test (`FormPlus_Formulaires` vidé au départ). Deux points de ce banc :
+document de test (`FormPlus_Forms` vidé au départ). Deux points de ce banc :
 - **Lire le formulaire sans la clé** : `GET /api/docs/<doc>/forms/<section>` (même code côté Grist que la
   route de partage `/api/s/<clé>/forms/<section>`, mesuré identique) répond au widget avec le jeton de
   `getAccessToken` (`?auth=`). C'est ce qui permet de construire et de prévisualiser sans lien ; ce qui ne
@@ -163,7 +163,7 @@ publiée) ; republier le partage (`_grist_Shares.options` = `{"publish":true}`) 
 formulaire porte DEUX sections (l'originale et la copie de Form+) donc deux boutons « Dépublier ». Deux
 points de ce banc : `bypassCSP: true` (même raison que `e2e-build-first.js`) ; l'adresse d'une page
 s'ouvre par `/o/<site>/doc/<id>/p/<n>` (la forme `/<id>/p/<n>` sans nom de document ne marche pas).
-Comme les autres, il change le document de test (`FormPlus_Formulaires` vidé au départ).
+Comme les autres, il change le document de test (`FormPlus_Forms` vidé au départ).
 
 ## Un visiteur anonyme sur l'adresse à diffuser du parcours guidé (17 nov 2026)
 
@@ -174,7 +174,7 @@ le concepteur connecté voit la même chose sur cette adresse. Le test vérifie 
 la Definition garde le lien COLLÉ (section de départ) alors que `publicUrl` porte la COPIE gérée par Form+ (même clé,
 autre numéro de section) — jamais égaux, d'où un formulaire public sans aucune question avant le correctif
 (`optionsFromLink`, `respond.js`). Mesuré sur Grist 1.7.22 : rouge sans le correctif (« 0 questions affichées pour 2 »),
-vert avec. `bypassCSP: true` comme les autres ; il vide `FormPlus_Formulaires` au départ.
+vert avec. `bypassCSP: true` comme les autres ; il vide `FormPlus_Forms` au départ.
 
 ## Les captures de la vitrine de GFS (consigne GFS 031, 17 nov 2026)
 
@@ -209,7 +209,7 @@ cadre porte `gfs=1`, la page répond à `contexte` avec l'ouverture `raison: 'mo
 A le panneau du modèle s'affiche et RIEN n'est écrit dans le document (tables, pages, sections comptées avant et
 après) ; B « Créer ce formulaire » crée la table (une colonne par question, au bon type, aucune colonne en trop),
 le formulaire natif, la copie non publiée, le titre, l'accueil, le message de fin et toutes les questions, condition
-comprise, et l'accord de créer `FormPlus_Formulaires` se demande AVANT toute création ; C le formulaire se publie, un
+comprise, et l'accord de créer `FormPlus_Forms` se demande AVANT toute création ; C le formulaire se publie, un
 visiteur anonyme répond (la question à condition n'apparaît qu'après le bon choix) et sa réponse arrive dans les
 bonnes colonnes ; D l'appel `ouvrir` d'un cadre ouvert rend `{ ouvert: true }` pour un modèle connu, `{ ouvert: false }`
 pour un identifiant inconnu, un autre type ou aucun identifiant, sans rien changer à l'écran ni au document ; E une
@@ -259,7 +259,7 @@ FORMPLUS_CSP=1 NODE_PATH=$(npm root -g) node tests/grist-env/e2e-build-first.js 
 `default-src`, `script-src`, `style-src`, `form-action`… sont ceux du dépôt, donc appliqués pour de bon. Sans
 `FORMPLUS_CSP`, les essais gardent leur comportement d'avant (contournement). Mesuré le 19 nov sur Grist 1.7.22 avec la
 politique de la 037 : `onboarding`, `build-first`, `guided-visitor`, `same-link`, `model`, `send-another` verts (sur un
-document déjà passé par `FormPlus_Formulaires`, voir plus bas) ; `late-connection` rouge sur un seul contrôle (« le
+document déjà passé par `FormPlus_Forms` (ou `FormPlus_Formulaires` avant la 040), voir plus bas) ; `late-connection` rouge sur un seul contrôle (« le
 diagnostic passe à `onOptions` ») **quand il suit les autres** dans le même document, identique avec ou sans la politique
 et avec l'ancien code (`c244d49`) ; seul, il est vert avec et sans.
 
@@ -282,7 +282,7 @@ un script tiers, un appel ou une image en `http:` en lèvent.
 `e2e-logo.js` (avec `FORMPLUS_CSP=1`, 23 nov 2026) mesure le logo ou image d'en-tête, devenu une **image intégrée** quand
 `img-src https:` a été fermé (règle S3 tenue, GFS-ETAT.md). Dans l'onglet Paramètres d'un formulaire neuf : pas de champ
 d'adresse, pas de choix de taille ; un vrai PNG détouré 600 × 300 collé (événement `paste`) s'enregistre aussitôt dans
-`FormPlus_Formulaires` sous `logoImage` (jamais `logoUrl`), en `data:image/png`, réduit à 512 × 256 avec la transparence
+`FormPlus_Forms` sous `logoImage` (jamais `logoUrl`), en `data:image/png`, réduit à 512 × 256 avec la transparence
 gardée ; une pièce jointe d'une table du document (table, colonne, fichier) est téléchargée avec le jeton sous
 `connect-src` puis enregistrée de même ; l'aperçu montre l'image (`img.fill-logo`, chargée). Un formulaire d'avant (Definition
 avec `logoUrl`) affiche la note qui l'explique, aucune image et aucune requête vers l'ancienne adresse ; l'adresse disparaît
@@ -483,7 +483,8 @@ tester la suite du transport 1 en anonyme.
 
 - `vitrine-captures.js` — les trois captures de la vitrine de GFS (voir plus haut).
 - `e2e-map-cdn.js` — Leaflet chez jsDelivr, la politique de `poc/widget.html` appliquée pour de bon (consigne GFS 041) : la carte allumée (`window.FORMPLUS_ENABLE_MAP`) charge le script, la feuille de style et le marqueur depuis `cdn.jsdelivr.net`, les empreintes SRI sont bonnes, aucune violation de la politique, et une image d'`unpkg.com` y est refusée (témoin). Lancer avec `serveur-csp.js`. **Limite du banc** : jsDelivr et OpenStreetMap ne sont pas joignables depuis la session ; l'essai sert les fichiers de Leaflet sous leur adresse jsDelivr à partir des octets du paquet npm `leaflet@1.9.4` (`npm pack`), les tuiles sont une image d'un pixel.
-- `probe-noms-anglais.js` — SONDE (elle mesure, elle ne garde rien) : ce que Form+ fait devant un document dont ses tables ou ses colonnes ont été renommées en anglais sur place (consigne GFS 040, question 5a). Trois cas : colonnes seules, table seule, tout. Constat à `9204b8d` : colonnes seules, l'app recrée en silence les colonnes françaises au premier enregistrement ; table renommée, l'écran de départ sans aucun message, puis une nouvelle table française vide après la fenêtre de consentement. Repère : la fenêtre du kit est en position fixe, `offsetParent` y vaut toujours `null` ; pour savoir si elle est ouverte, lire son `display`.
+- `e2e-names-update.js` — le passage des noms en anglais (consigne GFS 040, étape B), de bout en bout contre un vrai Grist, politique appliquée ou non (`FORMPLUS_CSP=1`). Un formulaire est construit et publié par l'app, puis ses tables et colonnes remises à leurs noms d'avant par l'API (`FormPlus_Formulaires`, `Nom`…, `FormPlus_Repondants`). Cas A (propriétaire, app seule) : la fenêtre commune du kit s'ouvre avant tout écran, dit les noms, un clic, un seul lot : tables et colonnes anglaises, libellés, lignes et numéros de ligne intacts, éditeur rouvert, modification écrite dans `FormPlus_Forms`, rouvert sans fenêtre, puis un visiteur anonyme du lien public (qui lit `FormPlus_Pub_<id>`, resté) voit les questions et répond. Cas B (éditeur du document, seconde identité, pas propriétaire) : aucune fenêtre, rien de renommé, l'app lit et écrit les noms d'avant. Cas C (colonne `id_sync` de Sync+) : la table des formulaires garde son nom, la table-sonde passe. Cas D (GFS simulé, `gfs=1` et `contexte.role`) : `proprietaire: true` ouvre la fenêtre, `false` et `null` non. Cas E (règle d'accès `-S` posée par l'API, puis retirée) : le refus est dit, « Continuer sans mettre à jour » laisse les noms d'avant. Cas F (les DEUX jeux de noms dans le même document, comme après une restauration qui recrée l'ancienne table ; jouer avec A, qui le prépare) : aucune fenêtre, rien de renommé ni de fusionné, l'app lit la table qui a des lignes (l'anglaise quand les deux en ont) et n'écrit jamais dans l'autre. En fin de parcours le document repart avec `FormPlus_Forms` et `FormPlus_Respondents` vides (sinon les autres essais tomberaient sur la fenêtre du kit devant des tables d'avant). `CASES=A,F node …` pour n'en jouer que certains. **Mesuré au passage** : un jeton d'accès en **lecture seule** reçoit « No owner access » (403) sur `GET /webhooks` même quand la personne est propriétaire, il faut le jeton complet (`getAccessToken({ readOnly: false })`) pour la preuve de propriétaire hors GFS.
+- `probe-noms-anglais.js` — SONDE (elle mesure, elle ne garde rien ; faite pour la version d'AVANT la 040 B, qui ne lisait qu'un jeu de noms : avec la version d'aujourd'hui, la fenêtre du kit s'ouvre devant les noms d'avant et la sonde ne la clique pas) : ce que Form+ fait devant un document dont ses tables ou ses colonnes ont été renommées en anglais sur place (consigne GFS 040, question 5a). Trois cas : colonnes seules, table seule, tout. Constat à `9204b8d` : colonnes seules, l'app recrée en silence les colonnes françaises au premier enregistrement ; table renommée, l'écran de départ sans aucun message, puis une nouvelle table française vide après la fenêtre de consentement. Repère : la fenêtre du kit est en position fixe, `offsetParent` y vaut toujours `null` ; pour savoir si elle est ouverte, lire son `display`.
 - `e2e-late-connection.js` — connexion à Grist tardive, avec ou sans GFS (voir plus haut).
 - `serveur-csp.js`, `e2e-public-form.js` et `e2e-relais-violations.js` — la politique de sécurité appliquée pour de bon, les deux pages statiques sous cette politique, et le relais S8 vers GFS (voir plus haut).
 - `e2e-model.js` — « Nouveau > Depuis un modèle » de GFS, de l'ouverture au visiteur anonyme (voir plus haut).

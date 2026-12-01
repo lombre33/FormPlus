@@ -7,7 +7,7 @@
 // Vérifie :
 //   1. un formulaire neuf : l'onglet Paramètres propose de coller ou de choisir une pièce jointe, sans champ d'adresse ni choix de taille ;
 //   2. « Coller une image » (événement de collage avec un vrai PNG détouré) : le logo apparaît, s'enregistre tout de suite dans
-//      FormPlus_Formulaires sous `logoImage` (data: URL PNG, transparence gardée, 512 px au plus), jamais sous `logoUrl` ;
+//      FormPlus_Forms sous `logoImage` (data: URL PNG, transparence gardée, 512 px au plus), jamais sous `logoUrl` ;
 //   3. « Pièce jointe du document » : une image téléversée dans une table du document est choisie (table -> colonne -> fichier), le
 //      jeton d'accès sert au téléchargement sous `connect-src`, et remplace le logo ;
 //   4. l'aperçu du formulaire montre le logo (`img.fill-logo`, data: URL, chargé : naturalWidth > 0) ;
@@ -52,7 +52,7 @@ const request = (method, url, body, headers = {}) => new Promise((resolve, rejec
 const api = async (method, route, body) => (await request(method, `${GRIST}/o/${info.org}/api/docs/${info.docId}${route}`, body)).body;
 const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => resolve(b)); }).on('error', reject));
 const definition = async () => {
-  const rows = (await api('GET', '/tables/FormPlus_Formulaires/records')).records || [];
+  const rows = (await api('GET', '/tables/FormPlus_Forms/records')).records || [];
   return rows.length ? { id: rows[0].id, def: JSON.parse(rows[0].fields.Definition || '{}') } : null;
 };
 
@@ -92,8 +92,8 @@ const definition = async () => {
   });
 
   // ─── 1. Un formulaire neuf, construit sans lien ───
-  const rows = (await api('GET', '/tables/FormPlus_Formulaires/records')).records || [];
-  if (rows.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Formulaires', rows.map((r) => r.id)]]);
+  const rows = (await api('GET', '/tables/FormPlus_Forms/records')).records || [];
+  if (rows.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Forms', rows.map((r) => r.id)]]);
   let w = await openWidgetPage();
   await w.locator('#start-choices:visible').waitFor({ timeout: 20000 });
   await w.click('[data-startgo="scratch"]');
@@ -124,7 +124,7 @@ const definition = async () => {
   await page.waitForTimeout(2000); // l'enregistrement part tout de suite
   let d = await definition();
   check('le logo collé apparaît, la liste des gestes se range', (await host.locator('.qf-image-actions.hidden').count()) === 1);
-  check('…enregistré dans FormPlus_Formulaires sous `logoImage`, jamais sous `logoUrl`', !!d && !!d.def.logoImage && !('logoUrl' in d.def), JSON.stringify(d && Object.keys(d.def)));
+  check('…enregistré dans FormPlus_Forms sous `logoImage`, jamais sous `logoUrl`', !!d && !!d.def.logoImage && !('logoUrl' in d.def), JSON.stringify(d && Object.keys(d.def)));
   const first = d && d.def.logoImage && d.def.logoImage.dataUrl;
   check('…en data: URL PNG (la transparence est gardée, pas de JPEG sur fond noir)', /^data:image\/png;base64,/.test(first || ''), String(first).slice(0, 40));
   const meta = await w.evaluate(async (u) => {
@@ -181,7 +181,7 @@ const definition = async () => {
   // ─── 5. Un formulaire d'avant : un logo saisi par adresse ───
   d = await definition();
   const legacy = { ...d.def, logoUrl: 'https://exemple.test/logo.png' }; delete legacy.logoImage;
-  await api('PATCH', '/tables/FormPlus_Formulaires/records', { records: [{ id: d.id, fields: { Definition: JSON.stringify(legacy) } }] });
+  await api('PATCH', '/tables/FormPlus_Forms/records', { records: [{ id: d.id, fields: { Definition: JSON.stringify(legacy) } }] });
   toLogoHost.length = 0;
   w = await openWidgetPage();
   await w.locator('#editor:visible').waitFor({ timeout: 30000 });

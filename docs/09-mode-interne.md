@@ -36,7 +36,7 @@ accès au document.
    fonctionner pour elles — c'est un choix Grist à faire par Antoine, FormPlus ne peut pas s'y
    substituer.
 2. Dans l'éditeur FormPlus, onglet **Paramètres**, activer **Mode interne**. FormPlus crée alors une
-   table technique partagée (`FormPlus_Repondants`, une seule par document, pas une par formulaire)
+   table technique partagée (`FormPlus_Respondents`, une seule par document, pas une par formulaire)
    avec une colonne « formule déclencheur » qui lit `user.Email`.
 3. Ouvrir le widget **directement sur une page du document** (pas via le lien public) : c'est cette
    consultation-là qui résout l'identité réelle du répondant.

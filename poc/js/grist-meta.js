@@ -1,12 +1,15 @@
 import { esc } from './dom.js';
 import { parseCustomView, myPageFromReferrer, pageUrlFromReferrer, pageUrlFromBaseUrl, parseFormLink } from './links.js';
 import { GfsLink } from '../../kit/js/gfs-link.js';
+import { NamesUpdate } from '../../kit/js/names-update/index.js';
 import { diag } from './diag.js';
 import { I18n } from '../../kit/js/i18n.js';
 import { Dialogs } from '../../kit/js/dialogs.js';
 import './strings.js'; // enregistre form.* avant tout usage de I18n.t() au chargement de ce module (voir strings.js)
 import { state } from './state.js';
 import { blobToResizedDataUrl } from './image-block.js';
+import { FORMS_COLUMNS, FORMS_TABLE_LEGACY, FORMS_TABLE, RESPONDENTS_TABLE, RESPONDENTS_TABLE_LEGACY, RESPONDENT_EMAIL_COL,
+  formsTable, formsColumn, respondentsTable, resolveNames, renamePlan, looksLikeMissingName, currentNames, adoptEnglishForms, adoptEnglishRespondents } from './names.js';
 
 export async function fetchMeta(tableId) { return grist.docApi.fetchTable(tableId); }
 export async function getTableRef(tableId) {
@@ -226,7 +229,7 @@ export async function publishFormSection(viewRef, sectionId, { shareWith = 0 } =
 // Ne lève jamais : une lecture impossible (table absente, GFS qui la refuse) donne simplement null.
 export async function findPublishedSiblingForm(viewRef) {
   try {
-    const rows = await fetchMeta(FORMULAIRES_TABLE);
+    const rows = await fetchMeta(formsTable());
     if (!rows || !(rows.id || []).length) return null;
     const sections = await fetchMeta('_grist_Views_section');
     const pages = await fetchMeta('_grist_Pages');
@@ -247,7 +250,7 @@ export async function findPublishedSiblingForm(viewRef) {
       const pi = (pages.viewRef || []).indexOf(theirPage);
       const shareRef = pi >= 0 && pages.shareRef ? pages.shareRef[pi] : 0;
       if (!shareRef || shareRef === myShareRef) continue;
-      return { name: String(rows.Nom?.[i] || def.formTitle || ''), vsId: def.vsId, viewRef: theirPage, shareRef, link };
+      return { name: String(rows[formsColumn('name')]?.[i] || def.formTitle || ''), vsId: def.vsId, viewRef: theirPage, shareRef, link };
     }
   } catch (e) { diag({ event: 'siblingFormLookupFailed', message: e && e.message }); }
   return null;
@@ -417,7 +420,7 @@ export async function getColumnType(tableId, colId) {
 export async function ensureFreeColumn(tableId, desiredLabel, kind) {
   const type = KIND_TO_GRIST_TYPE[kind] || 'Text';
   let base = String(desiredLabel || '').trim().replace(/[^A-Za-z0-9_]/g, '_').replace(/^_+/, '');
-  if (!/^[A-Za-z]/.test(base)) base = (`Champ_${base}`).replace(/_+$/, '') || 'Champ';
+  if (!/^[A-Za-z]/.test(base)) base = (`Field_${base}`).replace(/_+$/, '') || 'Field'; // consigne GFS 040 : Champ devient Field pour les colonnes à venir
   let colId = base;
   let n = 2;
   let existingType = await getColumnType(tableId, colId);
@@ -555,31 +558,131 @@ export async function findViewRefForSection(vsId) {
   return { formPage, widgetPage, self, samePage: widgetPage === formPage, onFormPage, ambiguous: myPage != null && !self };
 }
 
-// ───────────────────────── Définition du formulaire : table FormPlus_Formulaires (consigne 007) ─────────────────────────
+// ───────────────────────── Définition du formulaire : table FormPlus_Forms (consigne 007) ─────────────────────────
 // Avant la 007, la définition (questions, apparence…) vivait dans _grist_Views_section.options
 // (persistOptions, repli grist.setOptions) : hébergée dans GFS, cette colonne n'est jamais
 // écrite par une app (le courtier refuse), et grist.setOptions/getOptions n'y déclarent aucune
 // clé Form+ (silencieux, inopérant). La définition vit donc maintenant dans une table normale du
-// document, FormPlus_Formulaires — une ligne par formulaire, lisible et inscriptible comme
-// n'importe quelle autre table (manifeste GFS : lit/ecrit "*").
-export const FORMULAIRES_TABLE = 'FormPlus_Formulaires';
+// document — une ligne par formulaire, lisible et inscriptible comme n'importe quelle autre
+// table (manifeste GFS : lit/ecrit "*").
+//
+// Noms (consigne GFS 040, tout en anglais) : FormPlus_Forms et ses colonnes Name, FormType, ModifiedAt,
+// ModifiedBy, Definition, WidgetSectionId pour un document neuf ou mis à jour ; FormPlus_Formulaires et
+// Nom, TypeFormulaire, DateModif, ModifiePar, Definition, IdSectionWidget dans un document fait avant, tant
+// que la personne n'a pas laissé la fenêtre commune du kit les renommer. L'app lit les deux jeux, sans date
+// de fin, et ne crée jamais l'anglais à côté du français (poc/js/names.js : `formsTable()` et `formsColumn()`
+// disent ceux du document, `refreshNames()` les relit).
+export { FORMS_TABLE, FORMS_TABLE_LEGACY, RESPONDENTS_TABLE, RESPONDENTS_TABLE_LEGACY };
 
-// Consigne GFS 015 : une table que Form+ pose pour lui-même (FormPlus_Formulaires,
-// FormPlus_Repondants, FormPlus_Pub_<vsId>…) ne sert à rien dans un choix de table de l'éditeur
+// Consigne GFS 015 : une table que Form+ pose pour elle-même (FormPlus_Forms,
+// FormPlus_Respondents, FormPlus_Pub_<vsId>…) ne sert à rien dans un choix de table de l'éditeur
 // (source, destination, « table existante ») - un lien public la refuse de toute façon depuis le
-// 03/11 (manifeste GFS, permissions.lienPublic), et FormPlus_Formulaires en particulier rendrait
-// la Definition de tous les formulaires, clés de partage comprises.
+// 03/11 (manifeste GFS, permissions.lienPublic), et la table des formulaires en particulier rendrait
+// la Definition de tous les formulaires, clés de partage comprises. Le préfixe est le même pour les
+// deux jeux de noms.
 export function isFormPlusOwnTable(tableId) { return tableId.startsWith('FormPlus_'); }
-const FORMULAIRES_COLUMNS = [
-  ['Nom', 'Text'], ['TypeFormulaire', 'Text'], ['DateModif', 'DateTime'],
-  ['ModifiePar', 'Text'], ['Definition', 'Text'],
-  // Colonne propre à Form+, au-delà des quatre que GFS lit (manifeste, "colonnes") : relie une
-  // ligne à SA section de widget (parentKey='custom'), pour que ce widget retrouve sa propre
-  // définition à la réouverture sans jamais dépendre de grist.onOptions()/getOptions() (repli
-  // désormais inopérant dans GFS). Documentée dans GFS-ETAT.md, consigne 007 ("si tu veux
-  // d'autres colonnes pour la définition, dis-le dans ta page").
-  ['IdSectionWidget', 'Numeric'],
-];
+
+// Le schéma du document tel que le kit l'attend : { tables: { '<table>': ['<colonne>', …] } }.
+export async function readSchema() {
+  const tables = await fetchMeta('_grist_Tables');
+  const columns = await fetchMeta('_grist_Tables_column');
+  const nameByRef = new Map((tables.id || []).map((id, i) => [id, tables.tableId[i]]));
+  const schema = { tables: {} };
+  for (const name of nameByRef.values()) schema.tables[name] = [];
+  for (let i = 0; i < (columns.id || []).length; i++) {
+    const owner = nameByRef.get(columns.parentId?.[i]);
+    if (owner) schema.tables[owner].push(columns.colId[i]);
+  }
+  return schema;
+}
+
+// Relit les noms que le document a et les pose comme ceux que l'app lit et écrit (names.js). Un document qui porte une table sous
+// les DEUX noms : celle qui a des lignes est lue (l'anglaise quand les deux en ont, ou aucune) ; rien n'est renommé ni fusionné.
+export async function refreshNames() {
+  const schema = await readSchema();
+  let chosen = resolveNames(schema);
+  if (chosen.both.forms || chosen.both.respondents) {
+    const rows = {};
+    for (const id of Object.keys(schema.tables)) {
+      if (![FORMS_TABLE, FORMS_TABLE_LEGACY, RESPONDENTS_TABLE, RESPONDENTS_TABLE_LEGACY].some(name => name.toLowerCase() === id.toLowerCase())) continue;
+      try { rows[id] = ((await fetchMeta(id)).id || []).length; } catch (e) { /* illisible : compte pour zéro */ }
+    }
+    chosen = resolveNames(schema, rows);
+    diag({ event: 'namesBothSets', both: chosen.both, rows });
+  }
+  return { schema, chosen };
+}
+
+// La preuve que cette personne est propriétaire du document (seul un propriétaire a la fenêtre de mise à jour des noms). Dans GFS : ce que GFS en sait, `contexte.role.proprietaire`
+// (contrats 5.2 point 8), et rien d'autre (null : « non », jamais une preuve de l'app à la place : GFS n'a déclaré de ce côté que le jeton en lecture seule). Seule : la preuve du
+// moteur de partage du kit, GET /webhooks, que Grist réserve aux propriétaires (200 : oui, 403 : non). Tout autre résultat, ou une panne : null (le kit le traite comme « non »).
+export async function proveOwner() {
+  if (GfsLink.hosted) {
+    const role = GfsLink.context() ? GfsLink.context().role : null;
+    return role && typeof role.proprietaire === 'boolean' ? role.proprietaire : null;
+  }
+  try {
+    // Mesuré dans un vrai Grist (1.7.22) : avec un jeton en LECTURE SEULE, la route répond 403 « No owner access » même au propriétaire ; il faut le jeton complet. Il ne sert qu'à cette
+    // lecture (la liste des webhooks, que l'app ignore) : jamais gardé, jamais envoyé ailleurs qu'au serveur Grist du document.
+    const { token, baseUrl } = await grist.docApi.getAccessToken({ readOnly: false });
+    const response = await fetch(`${baseUrl}/webhooks?auth=${encodeURIComponent(token)}`);
+    if (response.status === 200) return true;
+    if (response.status === 403) return false;
+    return null;
+  } catch (e) { return null; }
+}
+
+// Ce que la fenêtre commune du kit demande à l'app (kit/js/names-update/run.js). Un seul lot (`apply`) : une promesse rejetée veut dire que rien n'est passé.
+// `rowCount` : les lignes de la table des formulaires et de la table-sonde, comptées avant et après (« N lignes vérifiées »). Ni l'une ni l'autre n'est lourde : la
+// première est déjà lue en entier à chaque ouverture, la seconde ne garde jamais de ligne (la consigne GFS 040, point e, demande de ne pas le donner pour une table
+// qui peut le devenir ; celle-ci n'est pas celle des réponses, voir GFS-ETAT.md).
+export const namesPort = {
+  readSchema,
+  isOwner: proveOwner,
+  readOnly: () => GfsLink.hosted && GfsLink.context() && GfsLink.context().lectureSeule === true,
+  apply: actions => grist.docApi.applyUserActions(actions),
+  rowCount: async table => ((await fetchMeta(table)).id || []).length,
+};
+
+// Au démarrage, avant de lire une table par son nom : relire les noms du document ; s'il y a des noms d'avant à passer en anglais, la fenêtre commune du kit
+// (bloquante, seulement pour qui peut le faire, qui dit que les données ne changent pas) ; relire les noms. Jamais un renommage hors de cette fenêtre. Un état
+// `wait`, `blocked` ou `skipped`, ou une panne : l'app continue sur les noms que le document a (elle les lit déjà). Ne lève jamais.
+export async function updateNames() {
+  try {
+    const { schema } = await refreshNames();
+    if (!renamePlan(schema).length) { diag({ event: 'namesUpdate', state: 'none', names: currentNames() }); return { state: 'none' }; }
+  } catch (e) {
+    diag({ event: 'namesUpdateUnreadable', message: e && e.message });
+    return { state: 'wait' };
+  }
+  let outcome = { state: 'wait' };
+  try {
+    outcome = await NamesUpdate.run({ port: namesPort, plan: renamePlan, appName: 'Form+' });
+  } catch (e) { diag({ event: 'namesUpdateFailed', message: e && e.message }); }
+  try { await refreshNames(); } catch (e) { diag({ event: 'namesUpdateUnreadable', message: e && e.message }); }
+  diag({ event: 'namesUpdate', state: outcome.state, held: outcome.held || [], names: currentNames() });
+  return outcome;
+}
+
+// Une écriture dans une table de Form+ nommée d'après names.js : si Grist répond « introuvable » (un autre onglet ou une autre personne vient de renommer), on relit les
+// noms et on recommence UNE fois, avec les noms relus (`build` les relit à chaque appel) ; si cela échoue encore, « Rechargez la page » sans rien écrire de plus (guide des
+// apps 1.1, point 15, consigne GFS 040 f). Une erreur d'une autre sorte, ou des noms qui n'ont pas changé : telle quelle.
+export async function writeByNames(build) {
+  try {
+    return await grist.docApi.applyUserActions(build());
+  } catch (error) {
+    if (!looksLikeMissingName(error)) throw error;
+    const before = JSON.stringify(currentNames());
+    try { await refreshNames(); } catch (e) { throw error; }
+    if (JSON.stringify(currentNames()) === before) throw error;
+    try {
+      return await grist.docApi.applyUserActions(build());
+    } catch (again) {
+      if (looksLikeMissingName(again)) throw new Error(I18n.t('form.names.reload'));
+      throw again;
+    }
+  }
+}
 
 // Repère la section personnalisée (parentKey='custom') qui EST ce widget lui-même — même
 // mécanisme de repérage (référent puis nom de fichier) que findMyWidgetPage/findViewRefForSection
@@ -609,8 +712,8 @@ async function findMySection() {
 
 // Résout la Définition de CETTE instance de widget au démarrage, sans jamais dépendre de
 // grist.onOptions()/getOptions() au-delà du simple signal « prêt » (opts n'est plus lu) :
-// repère sa propre section (ci-dessus), cherche sa ligne dans FormPlus_Formulaires
-// (IdSectionWidget) si la table existe déjà, et ne retombe sur l'ancien
+// repère sa propre section (ci-dessus), cherche sa ligne dans la table des formulaires
+// (WidgetSectionId, ou IdSectionWidget avant le renommage) si elle existe déjà, et ne retombe sur l'ancien
 // _grist_Views_section.options.customView.widgetOptions (lecture directe, toujours permise,
 // jamais via grist.onOptions) que si aucune ligne n'a encore été créée — formulaires faits avant
 // la 007, migrés vers la table dès le premier enregistrement (saveFormDefinition plus bas).
@@ -619,8 +722,8 @@ export async function resolveMyDefinition() {
   try { self = await findMySection(); } catch (e) { diag({ event: 'resolveMyDefinition-self-failed', message: e.message }); return {}; }
   if (!self) return {};
   try {
-    const table = await fetchMeta(FORMULAIRES_TABLE);
-    const idx = (table.IdSectionWidget || []).indexOf(self.id);
+    const table = await fetchMeta(formsTable());
+    const idx = (table[formsColumn('widgetSectionId')] || []).indexOf(self.id);
     if (idx >= 0) {
       let def = {}; try { def = JSON.parse(table.Definition[idx] || '{}') || {}; } catch (e) { /* ignore */ }
       // Mis en cache pour que le premier saveFormDefinition() ne réécrive jamais Nom ni ne
@@ -639,7 +742,7 @@ export async function resolveMyDefinition() {
   return (cv && typeof cv.widgetOptions === 'object' && cv.widgetOptions) ? cv.widgetOptions : {};
 }
 
-// Résout la Définition d'UNE ligne précise de FormPlus_Formulaires, par son identifiant - jamais
+// Résout la Définition d'UNE ligne précise de la table des formulaires, par son identifiant - jamais
 // par self.id (consigne GFS 010, point 2) : c'est ce que donne la porte "ouvrir" de GFS
 // (GfsLink.opening()/onOpen, fichier.id), et c'est la seule façon fiable d'ouvrir UN formulaire
 // précis dans GFS, où resolveMyDefinition() ci-dessus reste ambiguë (section hôte partagée,
@@ -647,7 +750,7 @@ export async function resolveMyDefinition() {
 export async function loadDefinitionByRowId(rowId) {
   const id = Number(rowId);
   if (!Number.isFinite(id)) return null;
-  const table = await fetchMeta(FORMULAIRES_TABLE);
+  const table = await fetchMeta(formsTable());
   const idx = (table.id || []).indexOf(id);
   if (idx < 0) return null;
   let def = null; try { def = JSON.parse(table.Definition?.[idx] || 'null'); } catch (e) { /* ignore */ }
@@ -658,8 +761,9 @@ export async function loadDefinitionByRowId(rowId) {
   return def;
 }
 
-// Crée FormPlus_Formulaires avec l'accord de la personne (une fenêtre du kit, règle 4 du guide
-// GFS) si elle n'existe pas encore ; sinon, s'assure que ses colonnes sont toutes présentes
+// Crée la table des formulaires (FormPlus_Forms) avec l'accord de la personne (une fenêtre du kit, règle 4 du guide
+// GFS) si elle n'existe pas encore sous AUCUN des deux noms (jamais l'anglaise à côté de la française, consigne GFS
+// 040 c) ; sinon, s'assure que ses colonnes sont toutes présentes, sous le jeu de noms qu'a le document
 // (idempotent, jamais d'écriture dans une colonne absente ailleurs dans ce module). Ne pose plus
 // de portillon (ensureTableGate) depuis la consigne GFS 008 : mesuré sur un vrai Grist, il
 // n'ouvre PAS la lecture de la table à une session de partage (restreinte à rec.id==0, donc à
@@ -670,7 +774,9 @@ export async function loadDefinitionByRowId(rowId) {
 // qu'une frappe dans les champs d'apparence ne déclenche jamais cette fenêtre de consentement à
 // chaque sauvegarde automatique.
 export async function ensureFormulairesTable() {
-  let tref = await getTableRef(FORMULAIRES_TABLE);
+  // Les noms du document, relus ici : un document dont la table s'appelle encore FormPlus_Formulaires ne doit jamais en voir naître une anglaise.
+  try { await refreshNames(); } catch (e) { diag({ event: 'ensureFormulairesTable-names-failed', message: e && e.message }); }
+  let tref = await getTableRef(formsTable());
   if (!tref) {
     const ok = await Dialogs.confirm({
       title: I18n.t('form.editor.formulairesTableTitle'),
@@ -678,9 +784,10 @@ export async function ensureFormulairesTable() {
       confirmLabel: I18n.t('form.editor.formulairesTableConfirm'),
     });
     if (!ok) throw new Error(I18n.t('form.editor.formulairesTableDeclined'));
-    await grist.docApi.applyUserActions([['AddTable', FORMULAIRES_TABLE, FORMULAIRES_COLUMNS.map(([id, type]) => ({ id, type }))]]);
+    await grist.docApi.applyUserActions([['AddTable', FORMS_TABLE, FORMS_COLUMNS.map(({ id, type }) => ({ id, type }))]]);
+    adoptEnglishForms();
     // Jamais supposé : l'identifiant réel de la table nouvellement créée est relu, pas déduit.
-    tref = await getTableRef(FORMULAIRES_TABLE);
+    tref = await getTableRef(formsTable());
     if (!tref) throw new Error(I18n.t('form.editor.tableCreateFailed'));
   } else {
     // Consigne GFS 012, point 7 : une table déjà là peut dater d'avant la 008, quand
@@ -688,15 +795,17 @@ export async function ensureFormulairesTable() {
     // une table qu'on vient de créer à l'instant ci-dessus, qui ne peut pas encore en porter un.
     await removeStaleFormulairesGate(tref);
   }
-  for (const [colId, type] of FORMULAIRES_COLUMNS) {
-    if (!(await colExists(FORMULAIRES_TABLE, colId))) {
-      await grist.docApi.applyUserActions([['AddColumn', FORMULAIRES_TABLE, colId, { type }]]);
+  // Une colonne manquante se crée sous le jeu de noms de sa table (formsColumn) : le français dans une table encore française, pour qu'un renommage ultérieur la prenne avec les autres.
+  for (const { key, type } of FORMS_COLUMNS) {
+    const colId = formsColumn(key);
+    if (!(await colExists(formsTable(), colId))) {
+      await grist.docApi.applyUserActions([['AddColumn', formsTable(), colId, { type }]]);
     }
   }
 }
 
 // Repère un portillon publié hérité de l'ancien ensureTableGate (avant la consigne GFS 008,
-// commit 038dd1b) : une section Formulaire visant FormPlus_Formulaires, encore publiée
+// commit 038dd1b) : une section Formulaire visant la table des formulaires, encore publiée
 // (shareOptions.publish et .form). RemoveViewSection n'est pas un verbe que GFS laisse passer
 // (contrats.md, 3.3 point 2) : on ne retire pas la section elle-même, on la dépublie (même
 // mécanisme d'UpdateRecord que celui qui la publie ailleurs dans ce module) - le risque mesuré
@@ -711,7 +820,7 @@ async function removeStaleFormulairesGate(tref) {
     if (!opt.publish || !opt.form) continue;
     const ok = await Dialogs.confirm({
       title: I18n.t('form.editor.staleGateTitle'),
-      message: I18n.t('form.editor.staleGateMsg'),
+      message: I18n.t('form.editor.staleGateMsg', { table: formsTable() }),
       confirmLabel: I18n.t('form.editor.staleGateConfirm'),
     });
     if (ok) await grist.docApi.applyUserActions([['UpdateRecord', '_grist_Views_section', sections.id[i], { shareOptions: '{}' }]]);
@@ -728,7 +837,7 @@ async function removeStaleFormulairesGate(tref) {
 // expose alors son "refValues" (les lignes de la table visée, avec leur colonne affichée) dans la
 // réponse PUBLIQUE de /forms/<clé>/<section>.
 //
-// Avant la 013, cette colonne visait FormPlus_Formulaires (une table PARTAGÉE par tous les
+// Avant la 013, cette colonne visait FormPlus_Formulaires, aujourd'hui FormPlus_Forms (une table PARTAGÉE par tous les
 // formulaires du document) : refValues rendait alors TOUTES ses lignes, pas seulement celle de ce
 // formulaire - mesuré sur un vrai Grist (tests/grist-env/) : le lien d'un formulaire A rendait la
 // Definition de TOUS les autres formulaires B, C... du document, clé de partage et adresse
@@ -742,7 +851,7 @@ export function definitionFieldColId(vsId) { return `FormPlusDef_${vsId}`; }
 
 // Crée (si besoin) la petite table d'UN SEUL formulaire et y maintient SA SEULE ligne - jamais une
 // deuxième : idempotent, rappelable à chaque enregistrement (saveConfig). Couverte par le même
-// accord que FormPlus_Formulaires (une table technique par formulaire publié, voir le message de
+// accord que la table des formulaires (une table technique par formulaire publié, voir le message de
 // consentement d'ensureFormulairesTable) : pas de nouvelle fenêtre à chaque formulaire.
 async function ensurePublicationRow(vsId, definitionJson) {
   const tableId = publicationTableId(vsId);
@@ -821,7 +930,7 @@ export async function ensureRespondentDefinitionField(mainTableId, formSectionId
   return hiddenColId;
 }
 
-// Écrit la Définition de self (la section de CE widget) dans sa ligne de FormPlus_Formulaires,
+// Écrit la Définition de self (la section de CE widget) dans sa ligne de la table des formulaires,
 // la crée si c'est la première fois. Suppose la table déjà créée (ensureFormulairesTable,
 // appelée une seule fois par generate()) : si elle manque encore (jamais générée, ou fenêtre de
 // consentement refusée), échoue simplement — à l'appelant (saveConfig) de retomber sur "non
@@ -840,15 +949,20 @@ function findRowIndexByVsId(table, vsId) {
 }
 
 export async function saveFormDefinition(self, saved) {
-  const tref = await getTableRef(FORMULAIRES_TABLE);
-  if (!tref) throw new Error(`Table « ${FORMULAIRES_TABLE} » introuvable.`);
+  let tref = await getTableRef(formsTable());
+  if (!tref) {
+    // Un renommage venu d'un autre onglet ou d'une autre personne : on relit les noms et on recommence une fois (consigne GFS 040 f).
+    try { await refreshNames(); } catch (e) { /* la table manque vraiment : l'erreur ci-dessous le dit */ }
+    tref = await getTableRef(formsTable());
+  }
+  if (!tref) throw new Error(`Table « ${formsTable()} » introuvable.`);
   let rowId = null;
   let knownTitle; // formTitle déjà lu ou écrit pour ce vsId, pour ne jamais remettre un nom que GFS aurait posé (consigne 009)
   if (state.formRowVsId === saved.vsId) {
     rowId = state.formRowId;
     knownTitle = state.formRowTitle;
   } else {
-    const table = await fetchMeta(FORMULAIRES_TABLE);
+    const table = await fetchMeta(formsTable());
     const idx = findRowIndexByVsId(table, saved.vsId);
     if (idx >= 0) {
       rowId = table.id[idx];
@@ -856,31 +970,34 @@ export async function saveFormDefinition(self, saved) {
       knownTitle = def.formTitle;
     }
   }
-  const fields = {
-    TypeFormulaire: 'formulaire',
-    DateModif: Math.floor(Date.now() / 1000),
-    ModifiePar: 'Form+',
-    Definition: JSON.stringify(saved),
-    // Diagnostic / repli hors GFS seulement : ne sert plus à retrouver la ligne (voir ci-dessus).
-    IdSectionWidget: self.id,
+  // Les colonnes se nomment d'après le document (formsColumn) : relu à chaque appel, pour qu'une nouvelle tentative après un renommage venu d'ailleurs (writeByNames) écrive sous les noms relus.
+  const withName = rowId == null || knownTitle !== saved.formTitle;
+  const fieldsNow = () => {
+    const fields = {
+      [formsColumn('formType')]: 'formulaire',
+      [formsColumn('modifiedAt')]: Math.floor(Date.now() / 1000),
+      [formsColumn('modifiedBy')]: 'Form+',
+      Definition: JSON.stringify(saved),
+      // Diagnostic / repli hors GFS seulement : ne sert plus à retrouver la ligne (voir ci-dessus).
+      [formsColumn('widgetSectionId')]: self.id,
+    };
+    // Name entre dans le lot seulement à la création, ou quand la personne a changé le titre dans
+    // Form+ depuis la dernière lecture/écriture : un nom posé par GFS (son explorateur renomme en
+    // écrivant Name seul, consigne 009) ne doit jamais être défait par l'enregistrement suivant.
+    if (withName) fields[formsColumn('name')] = saved.formTitle || I18n.t('form.editor.defaultFormulaireName');
+    return fields;
   };
-  // Nom entre dans le lot seulement à la création, ou quand la personne a changé le titre dans
-  // Form+ depuis la dernière lecture/écriture : un nom posé par GFS (son explorateur renomme en
-  // écrivant Nom seul, consigne 009) ne doit jamais être défait par l'enregistrement suivant.
-  if (rowId == null || knownTitle !== saved.formTitle) {
-    fields.Nom = saved.formTitle || I18n.t('form.editor.defaultFormulaireName');
-  }
   if (rowId != null) {
-    await grist.docApi.applyUserActions([['UpdateRecord', FORMULAIRES_TABLE, rowId, fields]]);
+    await writeByNames(() => [['UpdateRecord', formsTable(), rowId, fieldsNow()]]);
   } else {
-    // À la création, Nom est déjà dans fields (rowId est encore null ci-dessus) : pas besoin de
+    // À la création, Name est déjà dans les champs (rowId est encore null ci-dessus) : pas besoin de
     // le rajouter ici.
-    const res = await grist.docApi.applyUserActions([['AddRecord', FORMULAIRES_TABLE, null, fields]]);
+    const res = await writeByNames(() => [['AddRecord', formsTable(), null, fieldsNow()]]);
     rowId = res.retValues?.[0];
     if (rowId == null) {
       // Jamais supposé, comme pour AddTable ci-dessus : relecture explicite si la création n'a
       // pas renvoyé l'id directement.
-      const table = await fetchMeta(FORMULAIRES_TABLE);
+      const table = await fetchMeta(formsTable());
       const idx = findRowIndexByVsId(table, saved.vsId);
       rowId = idx >= 0 ? table.id[idx] : null;
     }
@@ -897,7 +1014,7 @@ export async function saveFormDefinition(self, saved) {
 // formplusDuplicate (_grist_Views_section.options, plus écrit depuis la 007).
 export async function fetchManagedVsIds() {
   try {
-    const table = await fetchMeta(FORMULAIRES_TABLE);
+    const table = await fetchMeta(formsTable());
     const vsIds = new Set();
     (table.Definition || []).forEach((d) => {
       try { const def = JSON.parse(d || '{}') || {}; if (def.vsId != null) vsIds.add(def.vsId); } catch (e) { /* ignore */ }
@@ -915,7 +1032,7 @@ export async function fetchManagedVsIds() {
 // le lien d'un formulaire A donne donc aussi, de fait, l'écriture dans la table d'un formulaire B
 // géré par FormPlus si A et B partagent leur page. Avant de dupliquer un nouveau lien sur la page
 // d'un formulaire déjà pasté, on vérifie ici qu'AUCUN AUTRE formulaire déjà géré par FormPlus (une
-// ligne de FormPlus_Formulaires, vsId différent de celui qu'on s'apprête à dupliquer) n'a sa
+// ligne de la table des formulaires, vsId différent de celui qu'on s'apprête à dupliquer) n'a sa
 // propre section sur cette même page - pour refuser plutôt que de créer silencieusement ce risque.
 export async function otherManagedFormOnPage(page, excludeVsId) {
   const managed = await fetchManagedVsIds();
@@ -929,7 +1046,7 @@ export async function otherManagedFormOnPage(page, excludeVsId) {
 }
 
 // ───────────────────────── Réponses aux appels de GFS « supprimer »/« dupliquer » (consignes 020/021) ─────────────────────────
-// Lit une ligne de FormPlus_Formulaires par son identifiant, SANS jamais toucher au cache
+// Lit une ligne de la table des formulaires par son identifiant, SANS jamais toucher au cache
 // state.formRowId/-VsId/-Title (contrairement à loadDefinitionByRowId, fait pour la porte "ouvrir"
 // de GFS, où la ligne lue EST ensuite la ligne affichée par ce widget) : « supprimer » et
 // « dupliquer » agissent sur un fichier qui n'est pas forcément celui déjà ouvert dans cette
@@ -938,7 +1055,7 @@ export async function otherManagedFormOnPage(page, excludeVsId) {
 async function readFormRow(rowId) {
   const id = Number(rowId);
   if (!Number.isFinite(id)) return null;
-  const table = await fetchMeta(FORMULAIRES_TABLE);
+  const table = await fetchMeta(formsTable());
   const idx = (table.id || []).indexOf(id);
   if (idx < 0) return null;
   let def = null; try { def = JSON.parse(table.Definition?.[idx] || 'null'); } catch (e) { /* ignore */ }
@@ -946,7 +1063,7 @@ async function readFormRow(rowId) {
 }
 
 // Consigne GFS 020 : ferme le lien public d'un formulaire avant que GFS ne retire sa ligne de
-// FormPlus_Formulaires (il la garde lui-même, dans GFS_Corbeille, pour pouvoir la restaurer) -
+// la table des formulaires (il la garde lui-même, dans GFS_Corbeille, pour pouvoir la restaurer) -
 // Form+ ne touche à rien d'autre : ni la ligne, ni FormPlus_Pub_<vsId> et ses réponses, ni la
 // définition. Rend true si le lien est fermé (ou l'était déjà, ou la ligne/sa section n'existent
 // déjà plus - rien à fermer n'est pas une erreur) ; lève une erreur seulement si la fermeture
@@ -996,7 +1113,7 @@ export async function duplicateManagedForm(rowId, nom) {
 
   let newTableId = null;
   {
-    const base = `${srcTableId}_copie`;
+    const base = `${srcTableId}_copy`; // consigne GFS 040 : _copie devient _copy pour les copies à venir (rien d'existant n'est renommé)
     let name = base;
     let n = 1;
     while (await getTableRef(name)) { name = `${base}_${++n}`; }
@@ -1015,9 +1132,9 @@ export async function duplicateManagedForm(rowId, nom) {
     ...def, vsId: newVsId, viewRef: null, sourceVsId: null, formLink: null, shareKey: null, publicUrl: null,
     formTitle: nom, questions: newQuestions,
   };
-  const res = await grist.docApi.applyUserActions([['AddRecord', FORMULAIRES_TABLE, null, {
-    Nom: nom, TypeFormulaire: 'formulaire', DateModif: Math.floor(Date.now() / 1000),
-    ModifiePar: 'Form+', Definition: JSON.stringify(clone),
+  const res = await writeByNames(() => [['AddRecord', formsTable(), null, {
+    [formsColumn('name')]: nom, [formsColumn('formType')]: 'formulaire', [formsColumn('modifiedAt')]: Math.floor(Date.now() / 1000),
+    [formsColumn('modifiedBy')]: 'Form+', Definition: JSON.stringify(clone),
   }]]);
   const newRowId = res.retValues?.[0];
   if (newRowId == null) throw new Error('Copie créée, mais identifiant de ligne introuvable.');
@@ -1045,30 +1162,33 @@ export async function duplicateManagedForm(rowId, nom) {
 // mode interne reste de toute façon "confort, pas sécurité" (docs/01-etude-comparative.md, section
 // 6.5) : seules les règles d'accès du document protègent vraiment une donnée sensible, la
 // réservation de question n'est qu'un affichage adapté, jamais un contrôle d'accès réel.
-const RESPONDENT_PROBE_TABLE = 'FormPlus_Repondants';
-const RESPONDENT_EMAIL_COL = 'Email';
+// La table-sonde se nomme FormPlus_Respondents (FormPlus_Repondants dans un document fait avant la consigne GFS 040, tant qu'elle n'a pas été renommée) : respondentsTable(),
+// relue par refreshNames(). La colonne Email ne change pas (RESPONDENT_EMAIL_COL).
 
 // Crée, si elle manque encore, une table technique partagée par TOUS les formulaires du document
 // (pas une par formulaire : la même sonde d'identité sert à tous). Idempotent, rappelable sans
 // risque à chaque activation du mode interne dans l'éditeur. Consigne GFS 012, point 6 : la table
-// naissait jusqu'ici sans fenêtre d'accord (contrairement à FormPlus_Formulaires) - guide 1.1,
+// naissait jusqu'ici sans fenêtre d'accord (contrairement à la table des formulaires) - guide 1.1,
 // point 4, une table ne se crée qu'avec l'accord de la personne.
 export async function ensureRespondentProbeTable() {
   const colInfo = { type: 'Text', isFormula: false, formula: 'user.Email', recalcWhen: 0 };
-  if (!(await getTableRef(RESPONDENT_PROBE_TABLE))) {
+  // Jamais FormPlus_Respondents à côté d'une FormPlus_Repondants déjà là (consigne GFS 040 c) : les noms du document sont relus ici.
+  try { await refreshNames(); } catch (e) { diag({ event: 'ensureRespondentProbeTable-names-failed', message: e && e.message }); }
+  if (!(await getTableRef(respondentsTable()))) {
     const ok = await Dialogs.confirm({
       title: I18n.t('form.editor.repondantsTableTitle'),
       message: I18n.t('form.editor.repondantsTableMsg'),
       confirmLabel: I18n.t('form.editor.repondantsTableConfirm'),
     });
     if (!ok) throw new Error(I18n.t('form.editor.repondantsTableDeclined'));
-    await grist.docApi.applyUserActions([['AddTable', RESPONDENT_PROBE_TABLE, [{ id: RESPONDENT_EMAIL_COL, ...colInfo }]]]);
-    return RESPONDENT_PROBE_TABLE;
+    await grist.docApi.applyUserActions([['AddTable', RESPONDENTS_TABLE, [{ id: RESPONDENT_EMAIL_COL, ...colInfo }]]]);
+    adoptEnglishRespondents();
+    return RESPONDENTS_TABLE;
   }
-  if (!(await colExists(RESPONDENT_PROBE_TABLE, RESPONDENT_EMAIL_COL))) {
-    await grist.docApi.applyUserActions([['AddColumn', RESPONDENT_PROBE_TABLE, RESPONDENT_EMAIL_COL, colInfo]]);
+  if (!(await colExists(respondentsTable(), RESPONDENT_EMAIL_COL))) {
+    await grist.docApi.applyUserActions([['AddColumn', respondentsTable(), RESPONDENT_EMAIL_COL, colInfo]]);
   }
-  return RESPONDENT_PROBE_TABLE;
+  return respondentsTable();
 }
 
 // Résout l'identité réelle de qui consulte CE widget EN CE MOMENT (jamais celle, figée, d'une
@@ -1081,11 +1201,11 @@ export async function ensureRespondentProbeTable() {
 // cas, traité comme une identité inconnue par l'appelant (respond.js), jamais comme une erreur
 // bloquante pour le reste du formulaire.
 export async function probeRespondentIdentity() {
-  const tref = await getTableRef(RESPONDENT_PROBE_TABLE);
+  const tref = await getTableRef(respondentsTable());
   if (!tref) return null;
   let rowId;
   try {
-    const res = await grist.docApi.applyUserActions([['AddRecord', RESPONDENT_PROBE_TABLE, null, {}]]);
+    const res = await writeByNames(() => [['AddRecord', respondentsTable(), null, {}]]);
     rowId = res.retValues?.[0];
     if (rowId == null) return null;
   } catch (e) {
@@ -1094,13 +1214,13 @@ export async function probeRespondentIdentity() {
   }
   let email = null;
   try {
-    const data = await fetchMeta(RESPONDENT_PROBE_TABLE);
+    const data = await fetchMeta(respondentsTable());
     const idx = (data.id || []).indexOf(rowId);
     email = idx >= 0 ? (data[RESPONDENT_EMAIL_COL]?.[idx] || null) : null;
   } catch (e) {
     diag({ event: 'probeRespondentIdentity-reread-failed', message: e.message });
   }
-  grist.docApi.applyUserActions([['RemoveRecord', RESPONDENT_PROBE_TABLE, rowId]])
+  grist.docApi.applyUserActions([['RemoveRecord', respondentsTable(), rowId]])
     .catch(e => diag({ event: 'probeRespondentIdentity-cleanup-failed', message: e.message }));
   if (email === 'anon@getgrist.com') return null;
   return email;

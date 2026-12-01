@@ -656,7 +656,7 @@ export async function renderFill({ fragmentLink = fragmentFormLink } = {}) {
 
   // state.options ne porte pas déjà la Definition de CE formulaire (secours #form= autonome,
   // ou tout contexte hors iframe où resolveMyDefinition n'a jamais tourné) : jamais par une
-  // lecture ordinaire de FormPlus_Formulaires - mesuré sur un vrai Grist (consigne GFS 008), une
+  // lecture ordinaire de la table des formulaires - mesuré sur un vrai Grist (consigne GFS 008), une
   // session de partage anonyme ne peut lire AUCUNE ligne de cette table (restreint à rec.id==0),
   // quel que soit ce qu'ensureTableGate y publierait. Seul le champ caché que
   // ensureRespondentDefinitionField pose sur CE formulaire expose sa Definition : une Référence

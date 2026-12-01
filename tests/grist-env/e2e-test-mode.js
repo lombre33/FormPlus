@@ -67,8 +67,8 @@ const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let
     throw new Error('cadre du widget introuvable');
   };
   // Un widget neuf : on retire les formulaires gardés par les essais d'avant, comme un premier usage.
-  const rows0 = await api('GET', '/tables/FormPlus_Formulaires/records');
-  if (rows0.records && rows0.records.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Formulaires', rows0.records.map((r) => r.id)]]);
+  const rows0 = await api('GET', '/tables/FormPlus_Forms/records');
+  if (rows0.records && rows0.records.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Forms', rows0.records.map((r) => r.id)]]);
   await page.goto(DOC_URL);
   await page.getByText('FormPlus', { exact: true }).first().click();
   const w = await widget();
@@ -96,7 +96,7 @@ const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let
   await page.bringToFront();
   await w.locator('#guide-link').focus();
   await page.keyboard.press('Control+V');
-  // Le formulaire se prépare tout seul ; seules les fenêtres d'accord du kit (créer FormPlus_Formulaires, puis
+  // Le formulaire se prépare tout seul ; seules les fenêtres d'accord du kit (créer FormPlus_Forms, puis
   // rendre la copie publique, consigne GFS 013) attendent un clic - voulu, et les seuls de ce côté de Grist.
   for (let i = 0; i < 60 && !(await w.locator('#editor:visible').count()); i++) {
     const ok = w.locator('#pp-dialog-modal:visible .pp-modal-primary');
@@ -126,7 +126,7 @@ const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let
   await addQuestion('Votre détail', { required: true });
   await w.click('[data-etab="settings"]'); // quitter la carte l'enregistre
   await page.waitForTimeout(2000);
-  const defRows = await api('GET', '/tables/FormPlus_Formulaires/records');
+  const defRows = await api('GET', '/tables/FormPlus_Forms/records');
   const def = JSON.parse(defRows.records[0].fields.Definition);
   const req = (def.questions || []).filter((q) => q.required).map((q) => q.label);
   check('la Definition a 2 obligatoires et un saut de page', req.length === 2 && def.questions.some((q) => q.kind === 'page'), JSON.stringify(def.questions.map((q) => [q.kind, q.label, q.required])));

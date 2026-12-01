@@ -206,7 +206,7 @@ async function prepareForm({ sourceVsId, pastedLink, msg, published = true, seed
     // page est aussi celle de CE widget fait recharger le cadre du widget (comportement natif de
     // Grist : ajouter une section à une page reconstruit tous ses cadres personnalisés), avant
     // que saveConfig (plus bas) n'ait écrit la ligne - mesuré avec et sans GFS : la fenêtre
-    // d'accord et FormPlus_Formulaires passent, puis plus rien n'est enregistré, et chaque
+    // d'accord et FormPlus_Forms passent, puis plus rien n'est enregistré, et chaque
     // nouvel essai ajoute une copie orpheline de plus. On refuse ICI, avant toute duplication,
     // plutôt que de laisser cet échec silencieux se reproduire.
     if (samePage) {
@@ -653,7 +653,7 @@ $('start-panel-model').addEventListener('keydown', (e) => {
 // Le geste : crée la table des réponses (une colonne par question, dans le type que Form+ lui donne), le formulaire
 // natif sur une page neuve, puis construit le formulaire de Form+ dessus SANS lien (comme « Construire le formulaire
 // d'abord » : brouillon non publié, bandeau de rappel) et y met le titre, l'accueil et les questions du modèle.
-// L'accord de créer FormPlus_Formulaires (un document neuf) se demande AVANT toute création : un refus ne laisse
+// L'accord de créer FormPlus_Forms (un document neuf) se demande AVANT toute création : un refus ne laisse
 // donc ni table ni page à moitié faites.
 export async function createFormFromModel() {
   const model = findModel(currentModelId);
@@ -1985,7 +1985,7 @@ export async function populateFormPicker() {
     // Jamais nos propres copies (duplicateFormSection) : ce sont des formulaires GÉRÉS par
     // FormPlus, jamais une source à dupliquer à nouveau. Avant la 007, un marqueur
     // (formplusDuplicate, _grist_Views_section.options) les signalait ; depuis, c'est une
-    // comparaison aux Definition.vsId déjà enregistrés dans FormPlus_Formulaires.
+    // comparaison aux Definition.vsId déjà enregistrés dans FormPlus_Forms.
     const managedVsIds = await fetchManagedVsIds();
     const items = [];
     for (let i = 0; i < sections.id.length; i++) {

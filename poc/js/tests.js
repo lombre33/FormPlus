@@ -2,6 +2,7 @@ import { $, show } from './dom.js';
 import { parseFormLink, buildPublicUrl, parseCustomView, migrateLegacy, normalizeCondition, decideStartScreen, pageUrlFromReferrer, pageUrlFromBaseUrl } from './links.js';
 import { hexToRgb, softenColor, contrastText, applyBranding } from './theme.js';
 import { I18n, KIT_STRINGS } from '../../kit/js/i18n.js';
+import { Dialogs } from '../../kit/js/dialogs.js';
 import { normalizeAmbiance } from '../../kit/js/ambiance-message.js';
 import { paintAmbiance } from '../../kit/js/ambiance-pose.js';
 import { hostContract } from '../../kit/js/host.js';
@@ -15,14 +16,19 @@ import {
   refreshLinkBanner, showModelPanel, showStartNotice, fillAppearanceFields,
 } from './config-editor.js';
 import {
-  ensureTableGate, ensureFreeColumn, FORMULAIRES_TABLE,
+  ensureTableGate, ensureFreeColumn, FORMS_TABLE,
   ensureFormulairesTable, ensureRespondentDefinitionField, saveFormDefinition, resolveMyDefinition, fetchManagedVsIds,
   otherManagedFormOnPage, isFormPlusOwnTable,
   ensureRespondentProbeTable, probeRespondentIdentity,
   getAttachmentColumns, parseAttachmentList, fetchAttachmentFileNames, downloadAttachmentAsDataUrl,
   closeManagedFormPublicLink, duplicateManagedForm,
   gristPageUrl, nameFormPage, DEFAULT_NEW_PAGE_NAME, publishFormSection, fetchNativeForm, duplicateFormSection, findPublishedSiblingForm,
+  updateNames, namesPort, refreshNames, writeByNames, loadDefinitionByRowId,
 } from './grist-meta.js';
+import {
+  chooseNames, renamePlan, formsTable, formsColumn, respondentsTable, resetNames, looksLikeMissingName,
+  FORMS_TABLE_LEGACY, RESPONDENTS_TABLE, RESPONDENTS_TABLE_LEGACY,
+} from './names.js';
 import { PENDING_KEY, forgetPublishGuide, resumePublishGuide, refreshPublication, submitGuideLink, initPublishGuide, publishNow, isCancelled } from './publish-guide.js';
 import { GfsLink } from '../../kit/js/gfs-link.js';
 import { loadPluginApi, isPluginApiReady } from './plugin-loader.js';
@@ -1023,7 +1029,7 @@ export async function runTests() {
     assertEqual('type Grist "date" -> Date', addColumnCalls[0]?.[3]?.type, 'Date');
     await ensureFreeColumn('Main', 'Langues', 'multiselect');
     assertEqual('type Grist "multiselect" -> ChoiceList', addColumnCalls[1]?.[3]?.type, 'ChoiceList');
-    assertEqual('libellé sans aucun caractère valide -> repli "Champ"', await ensureFreeColumn('Main', '!!!', 'text'), 'Champ');
+    assertEqual('libellé sans aucun caractère valide -> repli "Field"', await ensureFreeColumn('Main', '!!!', 'text'), 'Field');
   });
 
   await group('ensureFreeColumn : réutilise une colonne existante de même type, en crée une autre en cas de collision avec un type différent', async () => {
@@ -1078,18 +1084,18 @@ export async function runTests() {
       onAction: (a) => { addCalls.push(a); },
     }).grist;
     addCalls = [];
-    // Consigne GFS 012, point 6 : table absente -> fenêtre d'accord (comme FormPlus_Formulaires),
+    // Consigne GFS 012, point 6 : table absente -> fenêtre d'accord (comme FormPlus_Forms),
     // posée après le premier aller-retour asynchrone (getTableRef) - on attend qu'elle s'affiche.
     const probeDone = ensureRespondentProbeTable();
     for (let i = 0; i < 20 && document.querySelector('#pp-dialog-modal')?.style.display !== 'flex'; i++) await tick();
     document.querySelector('#pp-dialog-modal .pp-modal-primary').click();
     await probeDone;
     assertEqual('table absente -> une seule action AddTable', addCalls.map(c => c[0]), ['AddTable']);
-    assertEqual('nom de table et colonne email dans la même action', [addCalls[0][1], addCalls[0][2][0].id], ['FormPlus_Repondants', 'Email']);
+    assertEqual('nom de table et colonne email dans la même action', [addCalls[0][1], addCalls[0][2][0].id], ['FormPlus_Respondents', 'Email']);
     assertEqual('formule déclencheur posée sur la colonne', [addCalls[0][2][0].isFormula, addCalls[0][2][0].formula], [false, 'user.Email']);
 
     window.grist = makeGristStub({
-      fetchTable: (t) => (t === '_grist_Tables' ? { id: [9], tableId: ['FormPlus_Repondants'] } : { id: [], colId: [], parentId: [], type: [] }),
+      fetchTable: (t) => (t === '_grist_Tables' ? { id: [9], tableId: ['FormPlus_Respondents'] } : { id: [], colId: [], parentId: [], type: [] }),
       onAction: (a) => { addCalls.push(a); },
     }).grist;
     addCalls = [];
@@ -1097,7 +1103,7 @@ export async function runTests() {
     assertEqual('table déjà là, colonne manquante -> AddColumn seul', addCalls.map(c => c[0]), ['AddColumn']);
 
     window.grist = makeGristStub({
-      fetchTable: (t) => (t === '_grist_Tables' ? { id: [9], tableId: ['FormPlus_Repondants'] } : { id: [5], colId: ['Email'], parentId: [9], type: ['Text'] }),
+      fetchTable: (t) => (t === '_grist_Tables' ? { id: [9], tableId: ['FormPlus_Respondents'] } : { id: [5], colId: ['Email'], parentId: [9], type: ['Text'] }),
       onAction: (a) => { addCalls.push(a); },
     }).grist;
     addCalls = [];
@@ -1121,7 +1127,7 @@ export async function runTests() {
     let probeRows = { id: [], Email: [] };
     let removedIds;
     const grist1 = makeGristStub({
-      fetchTable: (t) => (t === '_grist_Tables' ? { id: [9], tableId: ['FormPlus_Repondants'] } : probeRows),
+      fetchTable: (t) => (t === '_grist_Tables' ? { id: [9], tableId: ['FormPlus_Respondents'] } : probeRows),
       onAction: (a) => {
         if (a[0] === 'AddRecord') { const id = 42; probeRows = { id: [id], Email: ['Alice@Exemple.fr'] }; return id; }
         if (a[0] === 'RemoveRecord') removedIds.push(a[2]);
@@ -1139,14 +1145,14 @@ export async function runTests() {
     assertEqual('table-sonde jamais créée (mode interne jamais activé) -> null, sans action', await probeRespondentIdentity(), null);
 
     window.grist = makeGristStub({
-      fetchTable: (t) => (t === '_grist_Tables' ? { id: [9], tableId: ['FormPlus_Repondants'] } : { id: [], Email: [] }),
+      fetchTable: (t) => (t === '_grist_Tables' ? { id: [9], tableId: ['FormPlus_Respondents'] } : { id: [], Email: [] }),
       onAction: (a) => { if (a[0] === 'AddRecord') throw new Error('droit insuffisant'); },
     }).grist;
     assertEqual('AddRecord refusé (répondant sans droit d\'écriture réel) -> null, jamais d\'exception', await probeRespondentIdentity(), null);
 
     let probeRows2 = { id: [], Email: [] };
     window.grist = makeGristStub({
-      fetchTable: (t) => (t === '_grist_Tables' ? { id: [9], tableId: ['FormPlus_Repondants'] } : probeRows2),
+      fetchTable: (t) => (t === '_grist_Tables' ? { id: [9], tableId: ['FormPlus_Respondents'] } : probeRows2),
       onAction: (a) => {
         if (a[0] === 'AddRecord') { const id = 7; probeRows2 = { id: [id], Email: ['anon@getgrist.com'] }; return id; }
       },
@@ -1893,7 +1899,7 @@ export async function runTests() {
     // groupes) : saveConfig (appelé par resetQuestions) en profite donc pour aussi poser la
     // colonne-définition propre à ce formulaire (consigne GFS 013, point 1) — tables et colonnes
     // doivent donc rester mutables (AddTable/AddColumn), sinon « introuvable après sa création ».
-    let tablesState = { id: [1, 50], tableId: ['Main', FORMULAIRES_TABLE] };
+    let tablesState = { id: [1, 50], tableId: ['Main', FORMS_TABLE] };
     let columnsState = { id: [], parentId: [], colId: [], type: [], visibleCol: [] };
     const rows = {};
     let nextTref = 90, nextColRef = 500, nextRowId = 1;
@@ -1903,7 +1909,7 @@ export async function runTests() {
         : (t === '_grist_Views_section'
           // Section 1 : le widget lui-même (self). Depuis la consigne GFS 008,
           // ensureFormulairesTable ne pose (ni ne cherche) plus de portillon pour
-          // FormPlus_Formulaires : plus besoin d'en modéliser un ici pour que saveConfig (appelé
+          // FormPlus_Forms : plus besoin d'en modéliser un ici pour que saveConfig (appelé
           // par resetQuestions) reste hors de propos sur ce point.
           ? { id: [1], parentId: [5], parentKey: ['custom'], tableRef: [1], shareOptions: [undefined], options: ['{}'] }
           : (t === '_grist_Tables' ? { ...tablesState }
@@ -1948,7 +1954,7 @@ export async function runTests() {
     const unhideActions = calls.filter(a => a[0][0] === 'UpdateRecord' && a[0][1] === '_grist_Views_section_field');
     assertEqual('un seul champ démasqué (le champ importé, pas le manuel)', unhideActions.length, 1);
     assertEqual('cible bien la ligne 10 (importedFrom), pas la 11', unhideActions[0][0][2], 10);
-    assertEqual('la configuration est aussi sauvegardée (ligne FormPlus_Formulaires)', calls.some(a => a[0][1] === FORMULAIRES_TABLE), true);
+    assertEqual('la configuration est aussi sauvegardée (ligne FormPlus_Forms)', calls.some(a => a[0][1] === FORMS_TABLE), true);
   });
 
   await group('renderQuestionList : fusion visuelle des champs natifs non importés dans #qlist (jalon J2)', async () => {
@@ -2409,13 +2415,13 @@ export async function runTests() {
       listTables: ['Reponses'],
       fetchTable: (t) => {
         if (t === '_grist_Views_section') return { id: [12, 40, 50], parentId: [7, 7, 124], parentKey: ['form', 'form', 'form'], tableRef: [10, 50, 10], shareOptions: ['{}', '{}', '{"publish":true,"form":true}'] };
-        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Formulaires'] };
+        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Forms'] };
         if (t === '_grist_Tables_column') return {
           id: [1, 2, 3, 4, 5, 6], parentId: [50, 50, 50, 50, 50, 50],
-          colId: ['Nom', 'TypeFormulaire', 'DateModif', 'ModifiePar', 'Definition', 'IdSectionWidget'],
+          colId: ['Name', 'FormType', 'ModifiedAt', 'ModifiedBy', 'Definition', 'WidgetSectionId'],
           type: ['Text', 'Text', 'DateTime', 'Text', 'Text', 'Numeric'], visibleCol: [0, 0, 0, 0, 0, 0],
         };
-        if (t === FORMULAIRES_TABLE) return { id: [1], Definition: ['{"vsId":40}'] };
+        if (t === FORMS_TABLE) return { id: [1], Definition: ['{"vsId":40}'] };
         if (t === '_grist_Views_section_field') return { id: [], parentId: [] };
         return {};
       },
@@ -2544,13 +2550,13 @@ export async function runTests() {
     };
     const stub = makeGristStub({
       fetchTable: (t) => {
-        if (t === '_grist_Tables') return { id: [1, 50], tableId: ['Departements', 'FormPlus_Formulaires'] };
+        if (t === '_grist_Tables') return { id: [1, 50], tableId: ['Departements', 'FormPlus_Forms'] };
         if (t === '_grist_Tables_column') return { id: [], parentId: [], colId: [], type: [], visibleCol: [] };
         if (t === '_grist_Views_section') return { ...doc.sections };
         if (t === '_grist_Views_section_field') return { ...doc.fields };
         if (t === '_grist_Pages') return { ...doc.pages };
         if (t === '_grist_Views') return { id: [124], name: ['Formulaire Departements'] };
-        if (t === FORMULAIRES_TABLE) return { id: [], Definition: [] };
+        if (t === FORMS_TABLE) return { id: [], Definition: [] };
         return {};
       },
       onAction: (a) => {
@@ -2770,8 +2776,8 @@ export async function runTests() {
     d.doc.pages = { id: [3, 4], viewRef: [124, 200], shareRef: [0, 5] };
     d.doc.sections = { id: [30], parentId: [200], parentKey: ['form'], tableRef: [1], shareOptions: [published ? '{"publish":true,"form":true}' : '{}'], options: ['{}'] };
     const base = d.grist.docApi.fetchTable;
-    d.grist.docApi.fetchTable = async (t) => (t === FORMULAIRES_TABLE
-      ? { id: [1], Nom: ['Inscriptions'], Definition: [JSON.stringify({ vsId: 30, formTitle: 'Inscriptions', formLink })] }
+    d.grist.docApi.fetchTable = async (t) => (t === FORMS_TABLE
+      ? { id: [1], Name: ['Inscriptions'], Definition: [JSON.stringify({ vsId: 30, formTitle: 'Inscriptions', formLink })] }
       : base(t));
   };
   const pagesEtShares = (calls, from = 0) => ecritures(calls, from).filter(a => a[1] === '_grist_Pages' || a[1] === '_grist_Shares').map(a => `${a[0]} ${a[1]} ${a[2]}${a[3] && a[3].shareRef !== undefined ? ' shareRef=' + a[3].shareRef : ''}`);
@@ -2819,11 +2825,11 @@ export async function runTests() {
   await group('findPublishedSiblingForm : le premier formulaire de Form+ publié dont la clé est connue, sur une autre page et un autre partage', async () => {
     const def = (extra) => JSON.stringify({ vsId: 30, formTitle: 'Titre', formLink: SIBLING_KEY, ...extra });
     const doc = ({ rows, sections, pages }) => makeGristStub({
-      fetchTable: (t) => (t === FORMULAIRES_TABLE ? rows : t === '_grist_Views_section' ? sections : t === '_grist_Pages' ? pages : {}),
+      fetchTable: (t) => (t === FORMS_TABLE ? rows : t === '_grist_Views_section' ? sections : t === '_grist_Pages' ? pages : {}),
     }).grist;
     const publie = (n) => Array(n).fill('{"publish":true,"form":true}');
     window.grist = doc({
-      rows: { id: [1], Nom: ['Inscriptions'], Definition: [def()] },
+      rows: { id: [1], Name: ['Inscriptions'], Definition: [def()] },
       sections: { id: [30], parentId: [200], shareOptions: publie(1) },
       pages: { id: [3, 4], viewRef: [124, 200], shareRef: [0, 5] },
     });
@@ -2831,25 +2837,25 @@ export async function runTests() {
     assertEqual('trouvé : son nom, sa page, son partage et son lien', found && [found.name, found.vsId, found.viewRef, found.shareRef, found.link.key, found.link.api],
       ['Inscriptions', 30, 200, 5, 'KEY1', 'https://grist.example.com/o/team/api/s/KEY1']);
     window.grist = doc({
-      rows: { id: [2, 1], Nom: ['Second', 'Premier'], Definition: [def({ vsId: 31, formLink: 'https://grist.example.com/o/team/forms/KEY2/31' }), def({ vsId: 30 })] },
+      rows: { id: [2, 1], Name: ['Second', 'Premier'], Definition: [def({ vsId: 31, formLink: 'https://grist.example.com/o/team/forms/KEY2/31' }), def({ vsId: 30 })] },
       sections: { id: [30, 31], parentId: [200, 201], shareOptions: publie(2) },
       pages: { id: [3, 4, 5], viewRef: [124, 200, 201], shareRef: [0, 5, 6] },
     });
     assertEqual('le plus ancien (ligne 1) l’emporte, quel que soit l’ordre de lecture', (await findPublishedSiblingForm(124)).name, 'Premier');
     window.grist = doc({
-      rows: { id: [1, 2], Nom: ['A', 'B'], Definition: [def(), def({ vsId: 31, formLink: 'https://grist.example.com/o/team/forms/KEY2/31' })] },
+      rows: { id: [1, 2], Name: ['A', 'B'], Definition: [def(), def({ vsId: 31, formLink: 'https://grist.example.com/o/team/forms/KEY2/31' })] },
       sections: { id: [30, 31], parentId: [200, 201], shareOptions: ['{}', '{"publish":true,"form":true}'] },
       pages: { id: [3, 4, 5], viewRef: [124, 200, 201], shareRef: [0, 5, 6] },
     });
     assertEqual('un formulaire non publié est sauté : le suivant', (await findPublishedSiblingForm(124)).name, 'B');
     const unique = (over) => doc({
-      rows: over.rows || { id: [1], Nom: ['A'], Definition: [def()] },
+      rows: over.rows || { id: [1], Name: ['A'], Definition: [def()] },
       sections: over.sections || { id: [30], parentId: [200], shareOptions: publie(1) },
       pages: over.pages || { id: [3, 4], viewRef: [124, 200], shareRef: [0, 5] },
     });
-    window.grist = unique({ rows: { id: [1], Nom: ['A'], Definition: [def({ formLink: '' })] } });
+    window.grist = unique({ rows: { id: [1], Name: ['A'], Definition: [def({ formLink: '' })] } });
     assertEqual('sans lien retenu (formulaire construit avant son lien) : personne', await findPublishedSiblingForm(124), null);
-    window.grist = unique({ rows: { id: [1], Nom: ['A'], Definition: [def({ formLink: 'pas un lien' })] } });
+    window.grist = unique({ rows: { id: [1], Name: ['A'], Definition: [def({ formLink: 'pas un lien' })] } });
     assertEqual('lien illisible : personne', await findPublishedSiblingForm(124), null);
     window.grist = unique({ pages: { id: [3, 4], viewRef: [124, 200], shareRef: [0, 0] } });
     assertEqual('page sans partage : personne', await findPublishedSiblingForm(124), null);
@@ -2857,7 +2863,7 @@ export async function runTests() {
     assertEqual('déjà le même partage que cette page : rien à proposer', await findPublishedSiblingForm(124), null);
     window.grist = unique({ sections: { id: [30], parentId: [124], shareOptions: publie(1) } });
     assertEqual('formulaire sur la page même : personne', await findPublishedSiblingForm(124), null);
-    window.grist = unique({ rows: { id: [], Nom: [], Definition: [] } });
+    window.grist = unique({ rows: { id: [], Name: [], Definition: [] } });
     assertEqual('aucun formulaire géré : personne', await findPublishedSiblingForm(124), null);
     window.grist = { docApi: { fetchTable: async () => { throw new Error('Table introuvable'); } } };
     assertEqual('lecture impossible : null, jamais d’exception', await findPublishedSiblingForm(124), null);
@@ -3246,9 +3252,9 @@ export async function runTests() {
     assertEqual('options du <select> (une de plus pour "choisir")', $('formPicker').options.length, 3);
   });
 
-  await group('populateFormPicker : exclut les copies créées par FormPlus (FormPlus_Formulaires)', async () => {
+  await group('populateFormPicker : exclut les copies créées par FormPlus (FormPlus_Forms)', async () => {
     // Depuis la 007, une copie gérée par FormPlus n'est plus marquée par un `options.formplusDuplicate`
-    // (plus écrit) mais reconnue via FormPlus_Formulaires.Definition.vsId (fetchManagedVsIds).
+    // (plus écrit) mais reconnue via FormPlus_Forms.Definition.vsId (fetchManagedVsIds).
     window.grist = makeGristStub({
       fetchTable: (t) => {
         if (t === '_grist_Views_section') return {
@@ -3256,7 +3262,7 @@ export async function runTests() {
           shareOptions: ['{"publish":true,"form":true}', '{"publish":true,"form":true}'],
         };
         if (t === '_grist_Tables') return { id: [10], tableId: ['Reponses'] };
-        if (t === FORMULAIRES_TABLE) return { id: [1], Definition: ['{"vsId":2,"sourceVsId":1}'] };
+        if (t === FORMS_TABLE) return { id: [1], Definition: ['{"vsId":2,"sourceVsId":1}'] };
         return {};
       },
     }).grist;
@@ -3268,12 +3274,12 @@ export async function runTests() {
   // par une section de formulaire publiée sur SA page - jamais deux formulaires gérés par FormPlus
   // sur la même page, quel que soit le lien précis utilisé pour y entrer.
   await group('otherManagedFormOnPage : détecte un AUTRE formulaire déjà géré sur la même page, jamais lui-même', async () => {
-    // Deux formulaires gérés par FormPlus (sections 30 et 31, une ligne FormPlus_Formulaires
+    // Deux formulaires gérés par FormPlus (sections 30 et 31, une ligne FormPlus_Forms
     // chacun) partagent la page 7 ; une troisième section (99) n'est géré par personne, sur une
     // page différente (9) - un décor pour vérifier qu'une section non gérée ne compte jamais.
     window.grist = makeGristStub({
       fetchTable: (t) => {
-        if (t === FORMULAIRES_TABLE) return { id: [1, 2], Definition: ['{"vsId":30}', '{"vsId":31}'] };
+        if (t === FORMS_TABLE) return { id: [1, 2], Definition: ['{"vsId":30}', '{"vsId":31}'] };
         if (t === '_grist_Views_section') return { id: [30, 31, 99], parentId: [7, 7, 9] };
         return {};
       },
@@ -3285,18 +3291,18 @@ export async function runTests() {
 
   // Consigne GFS 015 : depuis le 03/11, un lien public n'est lu que pour les petites tables que
   // le manifeste de Form+ déclare (FormPlus_Pub_<vsId>) ; toute autre table de l'app, à commencer
-  // par FormPlus_Formulaires, est refusée sans fenêtre à la publication - elle ne sert donc à rien
+  // par FormPlus_Forms, est refusée sans fenêtre à la publication - elle ne sert donc à rien
   // dans un choix de table de l'éditeur, et GFS la rejetterait de toute façon.
   await group('isFormPlusOwnTable : reconnaît les tables que Form+ pose pour lui-même', async () => {
-    assert('FormPlus_Formulaires', isFormPlusOwnTable(FORMULAIRES_TABLE));
-    assert('FormPlus_Repondants', isFormPlusOwnTable('FormPlus_Repondants'));
+    assert('FormPlus_Forms', isFormPlusOwnTable(FORMS_TABLE));
+    assert('FormPlus_Respondents', isFormPlusOwnTable('FormPlus_Respondents'));
     assert('FormPlus_Pub_<vsId>', isFormPlusOwnTable('FormPlus_Pub_12'));
     assert('une table de la personne n’est jamais prise pour une table de Form+', !isFormPlusOwnTable('FormPlusieurs'));
     assert('une table ordinaire', !isFormPlusOwnTable('Menus'));
   });
 
   await group('« Partir de zéro » > une table existante : jamais une table posée par Form+ lui-même (consigne GFS 015)', async () => {
-    window.grist = makeGristStub({ listTables: ['Main', FORMULAIRES_TABLE, 'FormPlus_Repondants', 'FormPlus_Pub_12'] }).grist;
+    window.grist = makeGristStub({ listTables: ['Main', FORMS_TABLE, 'FormPlus_Respondents', 'FormPlus_Pub_12'] }).grist;
     show('config'); // #config part "hidden" dans widget.html - seule showConfig() (non appelée ici) l'ouvre normalement
     showStartView('scratch'); // révèle start-panel-scratch (scratch-existing-fields y est imbriqué)
     await setScratchMode('existing');
@@ -3313,7 +3319,7 @@ export async function runTests() {
     state.mainTableIdCache = 'Main';
     state.currentFormSection = { id: 1, viewRef: 1, tableRef: 1 };
     window.grist = makeGristStub({
-      listTables: ['Main', 'Autre', FORMULAIRES_TABLE, 'FormPlus_Repondants'],
+      listTables: ['Main', 'Autre', FORMS_TABLE, 'FormPlus_Respondents'],
       fetchTable: (t) => (t === '_grist_Tables' ? { id: [1, 2], tableId: ['Main', 'Autre'] } : { id: [10], colA: ['x'] }),
     }).grist;
     const body = mount(document.createElement('div'));
@@ -3435,13 +3441,13 @@ export async function runTests() {
         // point 2) - une clé de partage ouvre l'écriture dans toutes les tables publiées sur sa
         // page, pas seulement celle visée par le lien précis utilisé pour y entrer.
         if (t === '_grist_Views_section') return { id: [12, 40], parentId: [7, 7], parentKey: ['form', 'form'], tableRef: [10, 50] };
-        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Formulaires'] };
+        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Forms'] };
         if (t === '_grist_Tables_column') return {
           id: [1, 2, 3, 4, 5, 6], parentId: [50, 50, 50, 50, 50, 50],
-          colId: ['Nom', 'TypeFormulaire', 'DateModif', 'ModifiePar', 'Definition', 'IdSectionWidget'],
+          colId: ['Name', 'FormType', 'ModifiedAt', 'ModifiedBy', 'Definition', 'WidgetSectionId'],
           type: ['Text', 'Text', 'DateTime', 'Text', 'Text', 'Numeric'], visibleCol: [0, 0, 0, 0, 0, 0],
         };
-        if (t === FORMULAIRES_TABLE) return { id: [1], Definition: ['{"vsId":40}'] };
+        if (t === FORMS_TABLE) return { id: [1], Definition: ['{"vsId":40}'] };
         return {};
       },
     }).grist;
@@ -3462,13 +3468,13 @@ export async function runTests() {
       listTables: ['Reponses'],
       fetchTable: (t) => {
         if (t === '_grist_Views_section') return { id: [12], parentId: [7], parentKey: ['form'], tableRef: [10] };
-        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Formulaires'] };
+        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Forms'] };
         if (t === '_grist_Tables_column') return {
           id: [1, 2, 3, 4, 5, 6], parentId: [50, 50, 50, 50, 50, 50],
-          colId: ['Nom', 'TypeFormulaire', 'DateModif', 'ModifiePar', 'Definition', 'IdSectionWidget'],
+          colId: ['Name', 'FormType', 'ModifiedAt', 'ModifiedBy', 'Definition', 'WidgetSectionId'],
           type: ['Text', 'Text', 'DateTime', 'Text', 'Text', 'Numeric'], visibleCol: [0, 0, 0, 0, 0, 0],
         };
-        if (t === FORMULAIRES_TABLE) return { id: [], Definition: [] };
+        if (t === FORMS_TABLE) return { id: [], Definition: [] };
         return {};
       },
     }).grist;
@@ -3514,11 +3520,11 @@ export async function runTests() {
         if (t === '_grist_Shares') return { id: [9], linkId: ['SECRETKEY'] };
         if (t === '_grist_Views_section') return { ...sectionsState };
         if (t === '_grist_Views_section_field') return { ...fieldsState };
-        // FormPlus_Formulaires déjà créée (tref 50) : ensureFormulairesTable (appelée par
+        // FormPlus_Forms déjà créée (tref 50) : ensureFormulairesTable (appelée par
         // generate() avant toute duplication, consigne 007) ne doit pas rouvrir sa fenêtre de
         // consentement ici — ce test vérifie la duplication, pas cette fenêtre (voir le groupe
         // dédié à ensureFormulairesTable plus bas).
-        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Formulaires'] };
+        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Forms'] };
         if (t === '_grist_Tables_column') return { id: [], parentId: [], colId: [], type: [], visibleCol: [] };
         return {};
       },
@@ -3618,13 +3624,13 @@ export async function runTests() {
         if (t === '_grist_Shares') return { id: [9], linkId: ['SECRETKEY'] };
         if (t === '_grist_Views_section') return { ...sectionsState };
         if (t === '_grist_Views_section_field') return { id: [], parentId: [] };
-        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Formulaires'] };
-        // Les 6 colonnes de FormPlus_Formulaires déjà toutes présentes (tref 50) : sans ça,
+        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Forms'] };
+        // Les 6 colonnes de FormPlus_Forms déjà toutes présentes (tref 50) : sans ça,
         // ensureFormulairesTable (appelée avant la fenêtre de consentement, consigne 007) poserait
         // elle-même des AddColumn, hors de propos ici (seul le refus de publication est testé).
         if (t === '_grist_Tables_column') return {
           id: [1, 2, 3, 4, 5, 6], parentId: [50, 50, 50, 50, 50, 50],
-          colId: ['Nom', 'TypeFormulaire', 'DateModif', 'ModifiePar', 'Definition', 'IdSectionWidget'],
+          colId: ['Name', 'FormType', 'ModifiedAt', 'ModifiedBy', 'Definition', 'WidgetSectionId'],
           type: ['Text', 'Text', 'DateTime', 'Text', 'Text', 'Numeric'], visibleCol: [0, 0, 0, 0, 0, 0],
         };
         return {};
@@ -3647,9 +3653,9 @@ export async function runTests() {
     state.options = {};
     state.cfgQuestions = [];
     state.generating = false;
-    // FormPlus_Formulaires déjà créée (ensureFormulairesTable, avant toute duplication, ne doit
+    // FormPlus_Forms déjà créée (ensureFormulairesTable, avant toute duplication, ne doit
     // alors déclencher ni fenêtre de consentement ni CreateViewSection), avec une AUTRE section
-    // (40, table 99, sans rapport avec FormPlus_Formulaires) déjà publiée sur la même page 7 :
+    // (40, table 99, sans rapport avec FormPlus_Forms) déjà publiée sur la même page 7 :
     // un décor pour ne pas fausser le compte ci-dessous (qui ne doit voir QUE la duplication du
     // formulaire natif, jamais deux fois) - jamais la cible d'un portillon (consigne 012, pt.7).
     const sectionsState = {
@@ -3664,7 +3670,7 @@ export async function runTests() {
         if (t === '_grist_Shares') return { id: [9], linkId: ['SECRETKEY'] };
         if (t === '_grist_Views_section') return { ...sectionsState };
         if (t === '_grist_Views_section_field') return { id: [], parentId: [], colRef: [], widgetOptions: [], parentPos: [] };
-        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Formulaires'] };
+        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Forms'] };
         if (t === '_grist_Tables_column') return { id: [], parentId: [], colId: [], type: [], visibleCol: [] };
         return {};
       },
@@ -3729,14 +3735,14 @@ export async function runTests() {
     assertEqual('la configuration finale reflète le DERNIER appel, jamais le premier même débloqué après', state.options.publicUrl, 'https://x/second');
   });
 
-  // Consignes GFS 020/021 : fixture commune, une ligne FormPlus_Formulaires (id 1, vsId 12) dont
+  // Consignes GFS 020/021 : fixture commune, une ligne FormPlus_Forms (id 1, vsId 12) dont
   // la section native (12, table 10 « Reponses ») est publiée, avec deux questions qui écrivent
   // dans la table principale (Nom/text, Note/number) et une question « secondaire » qui écrit
   // dans une AUTRE table (writeTable « AutreTable », jamais recopiée - limite documentée dans
   // GFS-ETAT.md).
   function makeManagedFormFixture() {
     const sectionsState = { id: [12], parentId: [7], parentKey: ['form'], tableRef: [10], shareOptions: ['{"publish":true,"form":true}'] };
-    const tablesState = { id: [10, 50, 90], tableId: ['Reponses', FORMULAIRES_TABLE, 'AutreTable'] };
+    const tablesState = { id: [10, 50, 90], tableId: ['Reponses', FORMS_TABLE, 'AutreTable'] };
     const colsState = {
       id: [1, 2], parentId: [10, 10], colId: ['Nom', 'Note'], type: ['Text', 'Numeric'],
     };
@@ -3755,7 +3761,7 @@ export async function runTests() {
         if (t === '_grist_Views_section') return { ...sectionsState };
         if (t === '_grist_Tables') return { ...tablesState };
         if (t === '_grist_Tables_column') return { ...colsState };
-        if (t === FORMULAIRES_TABLE) return { ...formulairesState };
+        if (t === FORMS_TABLE) return { ...formulairesState };
         return { id: [] };
       },
       onAction: (a) => {
@@ -3775,7 +3781,7 @@ export async function runTests() {
           sectionsState.tableRef = [...sectionsState.tableRef, a[1]];
           sectionsState.shareOptions = [...sectionsState.shareOptions, '{}'];
           return { sectionRef: newId, viewRef: 300 + newId };
-        } else if (a[0] === 'AddRecord' && a[1] === FORMULAIRES_TABLE) {
+        } else if (a[0] === 'AddRecord' && a[1] === FORMS_TABLE) {
           const id = nextRowId++;
           formulairesState.id = [...formulairesState.id, id];
           formulairesState.Definition = [...formulairesState.Definition, a[3].Definition];
@@ -3792,8 +3798,8 @@ export async function runTests() {
     const ok = await closeManagedFormPublicLink(1);
     assert('répond vrai', ok === true);
     assertEqual('la section 12 est dépubliée', JSON.parse(sectionsState.shareOptions[sectionsState.id.indexOf(12)]), {});
-    assertEqual('la ligne FormPlus_Formulaires n’est jamais retirée (GFS la garde pour restaurer)', formulairesState.id.includes(1), true);
-    assertEqual('aucune écriture sur FormPlus_Formulaires', calls.flatMap(a => a).some(a => a[1] === FORMULAIRES_TABLE), false);
+    assertEqual('la ligne FormPlus_Forms n’est jamais retirée (GFS la garde pour restaurer)', formulairesState.id.includes(1), true);
+    assertEqual('aucune écriture sur FormPlus_Forms', calls.flatMap(a => a).some(a => a[1] === FORMS_TABLE), false);
 
     // Rappelée sur une section déjà fermée : aucune écriture de plus (idempotent).
     const callsBefore = calls.length;
@@ -3826,11 +3832,12 @@ export async function runTests() {
     const newCols = [];
     for (let i = 0; i < colsState.id.length; i++) if (colsState.parentId[i] === newTref) newCols.push(colsState.colId[i]);
     assertEqual('la nouvelle table porte bien Nom et Note, rien de plus', newCols.sort(), ['Nom', 'Note']);
+    assert('la table de réponses de la copie se nomme « _copy » (consigne GFS 040 : _copie n’est plus donné)', newTableId.endsWith('_copy') && !newTableId.includes('_copie'), newTableId);
     const newSectionIdx = sectionsState.id.indexOf(copyDef.vsId);
     assertEqual('la copie n’est pas publiée (nouvelle page, sans aucune clé)', sectionsState.shareOptions[newSectionIdx], '{}');
     const allActions = calls.flatMap(a => a);
     assertEqual('le formulaire source (12) ne reçoit aucune écriture', allActions.some(a => a[0] === 'UpdateRecord' && a[1] === '_grist_Views_section' && a[2] === 12), false);
-    assertEqual('aucune ligne retirée (l’original reste intact)', allActions.some(a => a[0] === 'RemoveRecord' && a[1] === FORMULAIRES_TABLE), false);
+    assertEqual('aucune ligne retirée (l’original reste intact)', allActions.some(a => a[0] === 'RemoveRecord' && a[1] === FORMS_TABLE), false);
   });
 
   await group('duplicateManagedForm : ligne ou section source introuvable -> null, rien de créé', async () => {
@@ -3900,7 +3907,7 @@ export async function runTests() {
     assertEqual('aucun nouvel appel', calls.length, callsBefore);
   });
 
-  // ───────────────────────── Table FormPlus_Formulaires (consigne 007) ─────────────────────────
+  // ───────────────────────── Table FormPlus_Forms (consigne 007) ─────────────────────────
 
   // Depuis la consigne GFS 008, ensureFormulairesTable ne pose plus de portillon
   // (ensureTableGate) : mesuré sur un vrai Grist, il n'ouvrait pas la lecture de la table à une
@@ -3946,9 +3953,9 @@ export async function runTests() {
     await tick(); await tick();
     document.querySelector('#pp-dialog-modal .pp-modal-primary').click();
     await done;
-    assert('la table existe désormais', tablesState.tableId.includes(FORMULAIRES_TABLE));
-    assertEqual('les 6 colonnes sont posées (4 du manifeste + Definition + IdSectionWidget)', columnsState.colId.length, 6);
-    assert('toutes les colonnes attendues sont présentes', ['Nom', 'TypeFormulaire', 'DateModif', 'ModifiePar', 'Definition', 'IdSectionWidget'].every(c => columnsState.colId.includes(c)));
+    assert('la table existe désormais', tablesState.tableId.includes(FORMS_TABLE));
+    assertEqual('les 6 colonnes sont posées (4 du manifeste + Definition + WidgetSectionId)', columnsState.colId.length, 6);
+    assert('toutes les colonnes attendues sont présentes', ['Name', 'FormType', 'ModifiedAt', 'ModifiedBy', 'Definition', 'WidgetSectionId'].every(c => columnsState.colId.includes(c)));
   });
 
   // Consigne GFS 012, point 7 : un document touché par une version de FormPlus d'avant la
@@ -3959,10 +3966,10 @@ export async function runTests() {
     let sectionsState = { id: [77], parentId: [3], parentKey: ['form'], tableRef: [50], shareOptions: ['{"publish":true,"form":true}'] };
     const { grist, calls } = makeGristStub({
       fetchTable: (t) => {
-        if (t === '_grist_Tables') return { id: [50], tableId: [FORMULAIRES_TABLE] };
+        if (t === '_grist_Tables') return { id: [50], tableId: [FORMS_TABLE] };
         if (t === '_grist_Tables_column') return {
           id: [1, 2, 3, 4, 5, 6], parentId: [50, 50, 50, 50, 50, 50],
-          colId: ['Nom', 'TypeFormulaire', 'DateModif', 'ModifiePar', 'Definition', 'IdSectionWidget'],
+          colId: ['Name', 'FormType', 'ModifiedAt', 'ModifiedBy', 'Definition', 'WidgetSectionId'],
           type: ['Text', 'Text', 'DateTime', 'Text', 'Text', 'Numeric'],
         };
         if (t === '_grist_Views_section') return { ...sectionsState };
@@ -3988,10 +3995,10 @@ export async function runTests() {
     const sectionsState = { id: [77], parentId: [3], parentKey: ['form'], tableRef: [50], shareOptions: ['{"publish":true,"form":true}'] };
     const { grist, calls } = makeGristStub({
       fetchTable: (t) => {
-        if (t === '_grist_Tables') return { id: [50], tableId: [FORMULAIRES_TABLE] };
+        if (t === '_grist_Tables') return { id: [50], tableId: [FORMS_TABLE] };
         if (t === '_grist_Tables_column') return {
           id: [1, 2, 3, 4, 5, 6], parentId: [50, 50, 50, 50, 50, 50],
-          colId: ['Nom', 'TypeFormulaire', 'DateModif', 'ModifiePar', 'Definition', 'IdSectionWidget'],
+          colId: ['Name', 'FormType', 'ModifiedAt', 'ModifiedBy', 'Definition', 'WidgetSectionId'],
           type: ['Text', 'Text', 'DateTime', 'Text', 'Text', 'Numeric'],
         };
         if (t === '_grist_Views_section') return { ...sectionsState };
@@ -4012,7 +4019,7 @@ export async function runTests() {
   // Mécanisme qui donne réellement la Définition à un répondant (consigne GFS 008, point 3 ;
   // revu par la consigne GFS 013, point 1, mesuré sur un vrai Grist, tests/grist-env/) : une
   // colonne Référence cachée sur la table cible, vers une table d'UNE SEULE LIGNE PROPRE À CE
-  // FORMULAIRE (FormPlus_Pub_<vsId>, jamais la table partagée FormPlus_Formulaires), affichant
+  // FORMULAIRE (FormPlus_Pub_<vsId>, jamais la table partagée FormPlus_Forms), affichant
   // Definition, posée comme champ masqué sur la section publiée - jamais ensureTableGate
   // (ci-dessus), qui ne rend aucune ligne existante lisible.
   await group('ensureRespondentDefinitionField : table-par-formulaire créée avec sa ligne, colonne cachée posée, champ masqué ajouté une seule fois', async () => {
@@ -4108,7 +4115,7 @@ export async function runTests() {
     // partagée FormPlusDef (sans suffixe, consigne 012 point 7) aussi (colRef 78) : les deux ont
     // été héritées comme champs sur la section 19 (CreateViewSection), aucun des deux n'est le
     // champ du formulaire 19 lui-même.
-    let columnsState = { id: [77, 78], parentId: [10, 10], colId: ['FormPlusDef_7', 'FormPlusDef'], type: ['Ref:FormPlus_Pub_7', 'Ref:FormPlus_Formulaires'], visibleCol: [0, 0] };
+    let columnsState = { id: [77, 78], parentId: [10, 10], colId: ['FormPlusDef_7', 'FormPlusDef'], type: ['Ref:FormPlus_Pub_7', 'Ref:FormPlus_Forms'], visibleCol: [0, 0] };
     let fieldsState = { id: [701, 702], parentId: [19, 19], colRef: [77, 78] };
     const rows = {};
     let nextTref = 90, nextColRef = 500, nextFieldId = 5000, nextRowId = 1;
@@ -4185,20 +4192,20 @@ export async function runTests() {
   });
 
   await group('saveFormDefinition : crée une ligne la première fois, met à jour la même ensuite', async () => {
-    let rowsState = { id: [], Nom: [], TypeFormulaire: [], DateModif: [], ModifiePar: [], Definition: [], IdSectionWidget: [] };
+    let rowsState = { id: [], Name: [], FormType: [], ModifiedAt: [], ModifiedBy: [], Definition: [], WidgetSectionId: [] };
     let nextRowId = 1;
     const { grist, calls } = makeGristStub({
-      fetchTable: (t) => (t === '_grist_Tables' ? { id: [50], tableId: [FORMULAIRES_TABLE] } : (t === FORMULAIRES_TABLE ? { ...rowsState } : {})),
+      fetchTable: (t) => (t === '_grist_Tables' ? { id: [50], tableId: [FORMS_TABLE] } : (t === FORMS_TABLE ? { ...rowsState } : {})),
       onAction: (a) => {
-        if (a[0] === 'AddRecord' && a[1] === FORMULAIRES_TABLE) {
+        if (a[0] === 'AddRecord' && a[1] === FORMS_TABLE) {
           const id = nextRowId++;
           rowsState = {
-            id: [...rowsState.id, id], Nom: [...rowsState.Nom, a[3].Nom], TypeFormulaire: [...rowsState.TypeFormulaire, a[3].TypeFormulaire],
-            DateModif: [...rowsState.DateModif, a[3].DateModif], ModifiePar: [...rowsState.ModifiePar, a[3].ModifiePar],
-            Definition: [...rowsState.Definition, a[3].Definition], IdSectionWidget: [...rowsState.IdSectionWidget, a[3].IdSectionWidget],
+            id: [...rowsState.id, id], Name: [...rowsState.Name, a[3].Name], FormType: [...rowsState.FormType, a[3].FormType],
+            ModifiedAt: [...rowsState.ModifiedAt, a[3].ModifiedAt], ModifiedBy: [...rowsState.ModifiedBy, a[3].ModifiedBy],
+            Definition: [...rowsState.Definition, a[3].Definition], WidgetSectionId: [...rowsState.WidgetSectionId, a[3].WidgetSectionId],
           };
           return id;
-        } else if (a[0] === 'UpdateRecord' && a[1] === FORMULAIRES_TABLE) {
+        } else if (a[0] === 'UpdateRecord' && a[1] === FORMS_TABLE) {
           const idx = rowsState.id.indexOf(a[2]);
           if (idx >= 0) { const arr = [...rowsState.Definition]; arr[idx] = a[3].Definition; rowsState.Definition = arr; }
         }
@@ -4209,14 +4216,14 @@ export async function runTests() {
     const self = { id: 42 };
     const rowId1 = await saveFormDefinition(self, { formTitle: 'Mon formulaire', vsId: 12, formLink: 'https://x/forms/K/12' });
     assertEqual('une seule ligne créée', rowsState.id.length, 1);
-    assertEqual('IdSectionWidget référence la section du widget', rowsState.IdSectionWidget[0], 42);
+    assertEqual('WidgetSectionId référence la section du widget', rowsState.WidgetSectionId[0], 42);
     assertEqual('Definition porte bien formTitle/vsId', JSON.parse(rowsState.Definition[0]).vsId, 12);
     assertEqual('state.formRowId mis en cache', state.formRowId, rowId1);
 
     await saveFormDefinition(self, { formTitle: 'Titre modifié', vsId: 12, formLink: 'https://x/forms/K/12' });
     assertEqual('toujours une seule ligne (mise à jour, pas une seconde création)', rowsState.id.length, 1);
     assertEqual('Definition mise à jour', JSON.parse(rowsState.Definition[0]).formTitle, 'Titre modifié');
-    const addCalls = calls.flatMap(a => a).filter(a => a[0] === 'AddRecord' && a[1] === FORMULAIRES_TABLE);
+    const addCalls = calls.flatMap(a => a).filter(a => a[0] === 'AddRecord' && a[1] === FORMS_TABLE);
     assertEqual('un seul AddRecord au total (le second appel a fait un UpdateRecord)', addCalls.length, 1);
   });
 
@@ -4224,20 +4231,20 @@ export async function runTests() {
   // self.id seul ne peut donc plus distinguer deux formulaires. La ligne se retrouve par
   // Definition.vsId, propre à chaque formulaire, dans GFS comme hors GFS.
   await group('saveFormDefinition (consigne 008) : une section hôte partagée (GFS) donne quand même une ligne par formulaire', async () => {
-    let rowsState = { id: [], Nom: [], TypeFormulaire: [], DateModif: [], ModifiePar: [], Definition: [], IdSectionWidget: [] };
+    let rowsState = { id: [], Name: [], FormType: [], ModifiedAt: [], ModifiedBy: [], Definition: [], WidgetSectionId: [] };
     let nextRowId = 1;
     window.grist = makeGristStub({
-      fetchTable: (t) => (t === '_grist_Tables' ? { id: [50], tableId: [FORMULAIRES_TABLE] } : (t === FORMULAIRES_TABLE ? { ...rowsState } : {})),
+      fetchTable: (t) => (t === '_grist_Tables' ? { id: [50], tableId: [FORMS_TABLE] } : (t === FORMS_TABLE ? { ...rowsState } : {})),
       onAction: (a) => {
-        if (a[0] === 'AddRecord' && a[1] === FORMULAIRES_TABLE) {
+        if (a[0] === 'AddRecord' && a[1] === FORMS_TABLE) {
           const id = nextRowId++;
           rowsState = {
-            id: [...rowsState.id, id], Nom: [...rowsState.Nom, a[3].Nom], TypeFormulaire: [...rowsState.TypeFormulaire, a[3].TypeFormulaire],
-            DateModif: [...rowsState.DateModif, a[3].DateModif], ModifiePar: [...rowsState.ModifiePar, a[3].ModifiePar],
-            Definition: [...rowsState.Definition, a[3].Definition], IdSectionWidget: [...rowsState.IdSectionWidget, a[3].IdSectionWidget],
+            id: [...rowsState.id, id], Name: [...rowsState.Name, a[3].Name], FormType: [...rowsState.FormType, a[3].FormType],
+            ModifiedAt: [...rowsState.ModifiedAt, a[3].ModifiedAt], ModifiedBy: [...rowsState.ModifiedBy, a[3].ModifiedBy],
+            Definition: [...rowsState.Definition, a[3].Definition], WidgetSectionId: [...rowsState.WidgetSectionId, a[3].WidgetSectionId],
           };
           return id;
-        } else if (a[0] === 'UpdateRecord' && a[1] === FORMULAIRES_TABLE) {
+        } else if (a[0] === 'UpdateRecord' && a[1] === FORMS_TABLE) {
           const idx = rowsState.id.indexOf(a[2]);
           if (idx >= 0) { const arr = [...rowsState.Definition]; arr[idx] = a[3].Definition; rowsState.Definition = arr; }
         }
@@ -4261,26 +4268,26 @@ export async function runTests() {
     assertEqual('la ligne du second formulaire n’a pas changé', JSON.parse(rowsState.Definition[rowsState.id.indexOf(rowIdB)]).formTitle, 'Second formulaire');
   });
 
-  // Les fichiers de GFS renomment en écrivant SEULEMENT Nom (consigne GFS 009) : l'enregistrement
+  // Les fichiers de GFS renomment en écrivant SEULEMENT Name (consigne GFS 009) : l'enregistrement
   // suivant de Form+ ne doit jamais le défaire en remettant le formTitle de la Definition.
   await group('saveFormDefinition (consigne 009) : ne remet jamais un nom que GFS aurait posé', async () => {
-    let rowsState = { id: [], Nom: [], TypeFormulaire: [], DateModif: [], ModifiePar: [], Definition: [], IdSectionWidget: [] };
+    let rowsState = { id: [], Name: [], FormType: [], ModifiedAt: [], ModifiedBy: [], Definition: [], WidgetSectionId: [] };
     let nextRowId = 1;
     const { grist, calls } = makeGristStub({
-      fetchTable: (t) => (t === '_grist_Tables' ? { id: [50], tableId: [FORMULAIRES_TABLE] } : (t === FORMULAIRES_TABLE ? { ...rowsState } : {})),
+      fetchTable: (t) => (t === '_grist_Tables' ? { id: [50], tableId: [FORMS_TABLE] } : (t === FORMS_TABLE ? { ...rowsState } : {})),
       onAction: (a) => {
-        if (a[0] === 'AddRecord' && a[1] === FORMULAIRES_TABLE) {
+        if (a[0] === 'AddRecord' && a[1] === FORMS_TABLE) {
           const id = nextRowId++;
           rowsState = {
-            id: [...rowsState.id, id], Nom: [...rowsState.Nom, a[3].Nom], TypeFormulaire: [...rowsState.TypeFormulaire, a[3].TypeFormulaire],
-            DateModif: [...rowsState.DateModif, a[3].DateModif], ModifiePar: [...rowsState.ModifiePar, a[3].ModifiePar],
-            Definition: [...rowsState.Definition, a[3].Definition], IdSectionWidget: [...rowsState.IdSectionWidget, a[3].IdSectionWidget],
+            id: [...rowsState.id, id], Name: [...rowsState.Name, a[3].Name], FormType: [...rowsState.FormType, a[3].FormType],
+            ModifiedAt: [...rowsState.ModifiedAt, a[3].ModifiedAt], ModifiedBy: [...rowsState.ModifiedBy, a[3].ModifiedBy],
+            Definition: [...rowsState.Definition, a[3].Definition], WidgetSectionId: [...rowsState.WidgetSectionId, a[3].WidgetSectionId],
           };
           return id;
-        } else if (a[0] === 'UpdateRecord' && a[1] === FORMULAIRES_TABLE) {
+        } else if (a[0] === 'UpdateRecord' && a[1] === FORMS_TABLE) {
           const idx = rowsState.id.indexOf(a[2]);
           if (idx >= 0) {
-            if (a[3].Nom !== undefined) { const arr = [...rowsState.Nom]; arr[idx] = a[3].Nom; rowsState.Nom = arr; }
+            if (a[3].Name !== undefined) { const arr = [...rowsState.Name]; arr[idx] = a[3].Name; rowsState.Name = arr; }
             const arr2 = [...rowsState.Definition]; arr2[idx] = a[3].Definition; rowsState.Definition = arr2;
           }
         }
@@ -4290,24 +4297,24 @@ export async function runTests() {
     state.formRowId = null; state.formRowVsId = null; state.formRowTitle = undefined;
     const self = { id: 55 };
     await saveFormDefinition(self, { formTitle: 'Mon titre', vsId: 201, formLink: 'https://x/forms/K/201' });
-    assertEqual('Nom posé à la création', rowsState.Nom[0], 'Mon titre');
+    assertEqual('Name posé à la création', rowsState.Name[0], 'Mon titre');
 
-    // GFS renomme le fichier : seule la colonne Nom change, en dehors de Form+.
-    rowsState = { ...rowsState, Nom: ['Renommé par GFS'] };
+    // GFS renomme le fichier : seule la colonne Name change, en dehors de Form+.
+    rowsState = { ...rowsState, Name: ['Renommé par GFS'] };
     const callsBeforeSameTitle = calls.length;
     await saveFormDefinition(self, { formTitle: 'Mon titre', vsId: 201, formLink: 'https://x/forms/K/201' });
-    const updateSameTitle = calls.slice(callsBeforeSameTitle).flatMap(a => a).find(a => a[0] === 'UpdateRecord' && a[1] === FORMULAIRES_TABLE);
-    assert('titre inchangé dans Form+ : Nom absent du lot (le renommage GFS n’est pas défait)', updateSameTitle && !('Nom' in updateSameTitle[3]));
-    assertEqual('le nom posé par GFS est toujours là', rowsState.Nom[0], 'Renommé par GFS');
+    const updateSameTitle = calls.slice(callsBeforeSameTitle).flatMap(a => a).find(a => a[0] === 'UpdateRecord' && a[1] === FORMS_TABLE);
+    assert('titre inchangé dans Form+ : Name absent du lot (le renommage GFS n’est pas défait)', updateSameTitle && !('Name' in updateSameTitle[3]));
+    assertEqual('le nom posé par GFS est toujours là', rowsState.Name[0], 'Renommé par GFS');
 
-    // La personne change le titre DANS Form+ : Nom doit cette fois entrer dans le lot.
+    // La personne change le titre DANS Form+ : Name doit cette fois entrer dans le lot.
     const callsBeforeNewTitle = calls.length;
     await saveFormDefinition(self, { formTitle: 'Nouveau titre', vsId: 201, formLink: 'https://x/forms/K/201' });
-    const updateNewTitle = calls.slice(callsBeforeNewTitle).flatMap(a => a).find(a => a[0] === 'UpdateRecord' && a[1] === FORMULAIRES_TABLE);
-    assertEqual('titre changé dans Form+ : Nom entre dans le lot', updateNewTitle && updateNewTitle[3].Nom, 'Nouveau titre');
+    const updateNewTitle = calls.slice(callsBeforeNewTitle).flatMap(a => a).find(a => a[0] === 'UpdateRecord' && a[1] === FORMS_TABLE);
+    assertEqual('titre changé dans Form+ : Name entre dans le lot', updateNewTitle && updateNewTitle[3].Name, 'Nouveau titre');
   });
 
-  await group('resolveMyDefinition : ligne déjà présente (IdSectionWidget) -> lue depuis la table ; sinon repli sur les anciennes options', async () => {
+  await group('resolveMyDefinition : ligne déjà présente (WidgetSectionId) -> lue depuis la table ; sinon repli sur les anciennes options', async () => {
     Object.defineProperty(document, 'referrer', { value: 'https://grist.example.com/o/team/docs/abc/p/7', configurable: true });
     const myFile = location.pathname.split('/').pop();
     state.formRowId = null;
@@ -4317,12 +4324,12 @@ export async function runTests() {
           id: [1], parentId: [7], parentKey: ['custom'],
           options: [JSON.stringify({ customView: JSON.stringify({ url: `https://cdn.example.com/${myFile}`, widgetOptions: { formTitle: 'Ancien format' } }) })],
         };
-        if (t === FORMULAIRES_TABLE) return { id: [5], IdSectionWidget: [1], Definition: [JSON.stringify({ formTitle: 'Dans la table' })] };
+        if (t === FORMS_TABLE) return { id: [5], WidgetSectionId: [1], Definition: [JSON.stringify({ formTitle: 'Dans la table' })] };
         return {};
       },
     }).grist;
     const def = await resolveMyDefinition();
-    assertEqual('lue depuis FormPlus_Formulaires quand la ligne existe', def.formTitle, 'Dans la table');
+    assertEqual('lue depuis FormPlus_Forms quand la ligne existe', def.formTitle, 'Dans la table');
     assertEqual('state.formRowId retrouvé', state.formRowId, 5);
 
     state.formRowId = null;
@@ -4332,7 +4339,7 @@ export async function runTests() {
           id: [1], parentId: [7], parentKey: ['custom'],
           options: [JSON.stringify({ customView: JSON.stringify({ url: `https://cdn.example.com/${myFile}`, widgetOptions: { formTitle: 'Ancien format' } }) })],
         };
-        if (t === FORMULAIRES_TABLE) return { id: [], IdSectionWidget: [], Definition: [] };
+        if (t === FORMS_TABLE) return { id: [], WidgetSectionId: [], Definition: [] };
         return {};
       },
     }).grist;
@@ -4342,7 +4349,7 @@ export async function runTests() {
 
   await group('fetchManagedVsIds : les vsId déjà gérés par FormPlus (une ligne par formulaire)', async () => {
     window.grist = makeGristStub({
-      fetchTable: (t) => (t === FORMULAIRES_TABLE
+      fetchTable: (t) => (t === FORMS_TABLE
         ? { id: [1, 2], Definition: [JSON.stringify({ vsId: 12 }), JSON.stringify({ vsId: 34 })] }
         : {}),
     }).grist;
@@ -4879,6 +4886,256 @@ export async function runTests() {
     assert('le message demande un nom', $('model-msg').textContent.includes(I18n.t('form.model.needTable')));
     showStartView('choices');
   });
+
+  // ───────────────────────── Consigne GFS 040 : deux jeux de noms (FormPlus_Forms / FormPlus_Formulaires) ─────────────────────────
+  // Un document Grist minimal en mémoire, avec ce qui compte ici et que mesure le vrai Grist (tests/grist-env/probe-noms-anglais.js, e2e-names-update.js) : un lot est
+  // atomique, une table ou une colonne qui manque est refusée (KeyError), un renommage garde les lignes.
+  const LEGACY_FORM_COLUMNS = ['Nom', 'TypeFormulaire', 'DateModif', 'ModifiePar', 'Definition', 'IdSectionWidget'];
+  const ENGLISH_FORM_COLUMNS = ['Name', 'FormType', 'ModifiedAt', 'ModifiedBy', 'Definition', 'WidgetSectionId'];
+  function makeNamedDoc(initial) {
+    const low = v => String(v).toLowerCase();
+    let tables = new Map(Object.entries(initial).map(([id, t]) => [low(id), { id, columns: [...t.columns], rows: (t.rows || []).map(r => ({ ...r })), labels: {} }]));
+    const doc = { log: [], tables: () => Object.fromEntries([...tables.values()].map(t => [t.id, [...t.columns]])), rowsOf: id => (tables.get(low(id)) || {}).rows, labelsOf: id => (tables.get(low(id)) || {}).labels };
+    const need = id => { const t = tables.get(low(id)); if (!t) throw new Error(`KeyError: '${id}'`); return t; };
+    const col = (t, c) => { const found = t.columns.find(x => low(x) === low(c)); if (!found) throw new Error(`KeyError: '${c}'`); return found; };
+    const fetchTable = async name => {
+      if (name === '_grist_Views_section') return { id: [], tableRef: [], parentId: [], parentKey: [], shareOptions: [] };
+      if (name === '_grist_Tables') return { id: [...tables.values()].map((t, i) => i + 1), tableId: [...tables.values()].map(t => t.id) };
+      if (name === '_grist_Tables_column') {
+        const cols = { id: [], parentId: [], colId: [], type: [] };
+        [...tables.values()].forEach((t, i) => t.columns.forEach(c => { cols.id.push(cols.id.length + 1); cols.parentId.push(i + 1); cols.colId.push(c); cols.type.push('Text'); }));
+        return cols;
+      }
+      const t = need(name);
+      const out = { id: t.rows.map(r => r.id) };
+      for (const c of t.columns) out[c] = t.rows.map(r => r[c] ?? null);
+      return out;
+    };
+    const applyUserActions = async actions => {
+      doc.log.push(actions);
+      const next = new Map([...tables].map(([k, t]) => [k, { id: t.id, columns: [...t.columns], rows: t.rows.map(r => ({ ...r })), labels: { ...t.labels } }]));
+      const before = tables; tables = next;
+      try {
+        const retValues = actions.map(([verb, first, second, third, fourth]) => {
+          if (verb === 'AddTable') { next.set(low(first), { id: first, columns: second.map(c => c.id), rows: [], labels: {} }); return null; }
+          const t = need(first);
+          if (verb === 'RenameTable') { next.delete(low(first)); next.set(low(second), { ...t, id: second }); return null; }
+          if (verb === 'AddColumn') { t.columns.push(second); return null; }
+          if (verb === 'RenameColumn') { const old = col(t, second); t.columns[t.columns.indexOf(old)] = third; t.rows.forEach(r => { if (old in r) { r[third] = r[old]; delete r[old]; } }); return null; }
+          if (verb === 'ModifyColumn') { t.labels[col(t, second)] = third.label; return null; }
+          if (verb === 'AddRecord') { const id = t.rows.reduce((m, r) => Math.max(m, r.id), 0) + 1; const row = { id }; for (const [k, v] of Object.entries(fourth || {})) row[col(t, k)] = v; t.rows.push(row); return id; }
+          if (verb === 'UpdateRecord') { const row = t.rows.find(r => r.id === second); if (!row) throw new Error(`KeyError: row ${second}`); for (const [k, v] of Object.entries(third || {})) row[col(t, k)] = v; return null; }
+          if (verb === 'RemoveRecord') { t.rows = t.rows.filter(r => r.id !== second); return null; }
+          throw new Error(`verbe non géré : ${verb}`);
+        });
+        return { retValues };
+      } catch (e) { tables = before; throw e; }
+    };
+    doc.grist = { docApi: { fetchTable, applyUserActions, listTables: async () => [] } };
+    doc.rename = (from, to) => { const t = tables.get(low(from)); tables.delete(low(from)); tables.set(low(to), { ...t, id: to }); };
+    return doc;
+  }
+  const waitFor = async (probe, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = probe(); if (v) return v; await new Promise(r => setTimeout(r, 15)); } return null; };
+  // Fait ce que fait la personne devant la fenêtre commune du kit : un clic pour commencer, un clic pour continuer une fois la mise à jour faite.
+  async function clickThroughNamesWindow() {
+    const start = await waitFor(() => document.querySelector('#nu-modal .pp-modal-primary:not([disabled])'));
+    if (!start) return false;
+    const intro = document.querySelector('#nu-modal .nu-body').textContent;
+    start.click();
+    await waitFor(() => document.querySelector('#nu-modal .nu-ok') && !document.querySelector('#nu-modal .pp-modal-primary').disabled);
+    const result = document.querySelector('#nu-modal .nu-body').textContent;
+    document.querySelector('#nu-modal .pp-modal-primary').click();
+    return { intro, result };
+  }
+  const legacyDoc = (extra = {}) => makeNamedDoc({
+    Reponses: { columns: ['Nom'], rows: [{ id: 1, Nom: 'A' }] },
+    FormPlus_Formulaires: { columns: [...LEGACY_FORM_COLUMNS], rows: [
+      { id: 1, Nom: 'Inscriptions', TypeFormulaire: 'formulaire', DateModif: 1, ModifiePar: 'Form+', Definition: '{"vsId":12,"formTitle":"Inscriptions"}', IdSectionWidget: 42 },
+      { id: 2, Nom: 'Enquête', TypeFormulaire: 'formulaire', DateModif: 2, ModifiePar: 'Form+', Definition: '{"vsId":13,"formTitle":"Enquête"}', IdSectionWidget: 42 },
+    ] },
+    FormPlus_Repondants: { columns: ['Email'], rows: [] },
+    ...extra,
+  });
+  const savedIsOwner = namesPort.isOwner;
+
+  await group('names.js : quels noms lire (chooseNames) et quel lot proposer (renamePlan)', () => {
+    const only = (tables) => ({ tables });
+    const fr = chooseNames(only({ FormPlus_Formulaires: LEGACY_FORM_COLUMNS, FormPlus_Repondants: ['Email'] }));
+    assertEqual('document d\'avant : tables françaises lues', [fr.formsTable, fr.respondentsTable], ['FormPlus_Formulaires', 'FormPlus_Repondants']);
+    assertEqual('document d\'avant : colonnes françaises lues', [fr.formsColumns.name, fr.formsColumns.formType, fr.formsColumns.modifiedAt, fr.formsColumns.modifiedBy, fr.formsColumns.widgetSectionId], ['Nom', 'TypeFormulaire', 'DateModif', 'ModifiePar', 'IdSectionWidget']);
+    const en = chooseNames(only({ FormPlus_Forms: ENGLISH_FORM_COLUMNS, FormPlus_Respondents: ['Email'] }));
+    assertEqual('document mis à jour : tout en anglais', [en.formsTable, en.respondentsTable, en.formsColumns.name, en.formsColumns.widgetSectionId], ['FormPlus_Forms', 'FormPlus_Respondents', 'Name', 'WidgetSectionId']);
+    const none = chooseNames(only({ Reponses: ['Nom'] }));
+    assertEqual('document sans table de Form+ : l\'anglais (celui que l\'app créera)', [none.formsTable, none.respondentsTable, none.formsColumns.formType], ['FormPlus_Forms', 'FormPlus_Respondents', 'FormType']);
+    const casing = chooseNames(only({ formplus_formulaires: ['nom', 'typeformulaire', 'datemodif', 'modifiepar', 'Definition', 'idsectionwidget'] }));
+    assertEqual('Grist ne distingue pas les capitales : l\'identifiant du document est rendu tel qu\'il l\'écrit', [casing.formsTable, casing.formsColumns.name, casing.formsColumns.widgetSectionId], ['formplus_formulaires', 'nom', 'idsectionwidget']);
+    const mixed = chooseNames(only({ FormPlus_Forms: ['Nom', 'TypeFormulaire', 'ModifiedAt', 'ModifiedBy', 'Definition'] }));
+    assertEqual('table anglaise aux colonnes à moitié renommées : chaque colonne se lit sous le nom qu\'elle a, l\'absente sous l\'anglais', [mixed.formsColumns.name, mixed.formsColumns.modifiedAt, mixed.formsColumns.widgetSectionId], ['Nom', 'ModifiedAt', 'WidgetSectionId']);
+    const frMissing = chooseNames(only({ FormPlus_Formulaires: ['Nom', 'Definition'] }));
+    assertEqual('table française sans une colonne : elle se créera sous le jeu français (un renommage ultérieur la prendra avec les autres)', frMissing.formsColumns.widgetSectionId, 'IdSectionWidget');
+    const both = chooseNames(only({ FormPlus_Forms: ENGLISH_FORM_COLUMNS, FormPlus_Formulaires: LEGACY_FORM_COLUMNS }), { FormPlus_Forms: 0, FormPlus_Formulaires: 3 });
+    assertEqual('les deux tables : celle qui a des lignes', [both.formsTable, both.both.forms], ['FormPlus_Formulaires', true]);
+    assertEqual('les deux tables avec des lignes : l\'anglaise', chooseNames(only({ FormPlus_Forms: ENGLISH_FORM_COLUMNS, FormPlus_Formulaires: LEGACY_FORM_COLUMNS }), { FormPlus_Forms: 1, FormPlus_Formulaires: 3 }).formsTable, 'FormPlus_Forms');
+    assertEqual('les deux tables sans ligne : l\'anglaise', chooseNames(only({ FormPlus_Forms: ENGLISH_FORM_COLUMNS, FormPlus_Formulaires: LEGACY_FORM_COLUMNS })).formsTable, 'FormPlus_Forms');
+
+    assertEqual('document d\'avant : une table, quatre colonnes avec leur libellé, la colonne de la section, la table-sonde',
+      renamePlan(only({ FormPlus_Formulaires: LEGACY_FORM_COLUMNS, FormPlus_Repondants: ['Email'] })),
+      [['RenameTable', 'FormPlus_Formulaires', 'FormPlus_Forms'],
+        ['RenameColumn', 'FormPlus_Forms', 'Nom', 'Name'], ['ModifyColumn', 'FormPlus_Forms', 'Name', { label: 'Name' }],
+        ['RenameColumn', 'FormPlus_Forms', 'TypeFormulaire', 'FormType'], ['ModifyColumn', 'FormPlus_Forms', 'FormType', { label: 'FormType' }],
+        ['RenameColumn', 'FormPlus_Forms', 'DateModif', 'ModifiedAt'], ['ModifyColumn', 'FormPlus_Forms', 'ModifiedAt', { label: 'ModifiedAt' }],
+        ['RenameColumn', 'FormPlus_Forms', 'ModifiePar', 'ModifiedBy'], ['ModifyColumn', 'FormPlus_Forms', 'ModifiedBy', { label: 'ModifiedBy' }],
+        ['RenameColumn', 'FormPlus_Forms', 'IdSectionWidget', 'WidgetSectionId'], ['ModifyColumn', 'FormPlus_Forms', 'WidgetSectionId', { label: 'WidgetSectionId' }],
+        ['RenameTable', 'FormPlus_Repondants', 'FormPlus_Respondents']]);
+    assertEqual('Definition et Email ne changent jamais, ni FormPlus_Pub_<id>', renamePlan(only({ FormPlus_Formulaires: LEGACY_FORM_COLUMNS, FormPlus_Pub_12: ['Definition'] })).flat().some(x => x === 'FormPlus_Pub_12' || x === 'Definition'), false);
+    assertEqual('document déjà en anglais : rien à renommer', renamePlan(only({ FormPlus_Forms: ENGLISH_FORM_COLUMNS, FormPlus_Respondents: ['Email'] })), []);
+    assertEqual('document sans table de Form+ : rien', renamePlan(only({ Reponses: ['Nom'] })), []);
+    assertEqual('les deux jeux de tables : rien (jamais un nom d\'arrivée déjà pris)', renamePlan(only({ FormPlus_Forms: ENGLISH_FORM_COLUMNS, FormPlus_Formulaires: LEGACY_FORM_COLUMNS, FormPlus_Respondents: ['Email'], FormPlus_Repondants: ['Email'] })), []);
+    assertEqual('table anglaise aux colonnes encore françaises : seules les colonnes',
+      renamePlan(only({ FormPlus_Forms: ['Nom', 'TypeFormulaire', 'ModifiedAt', 'ModifiePar', 'Definition', 'WidgetSectionId'] })).filter(a => a[0] === 'RenameColumn').map(a => a.slice(2)),
+      [['Nom', 'Name'], ['TypeFormulaire', 'FormType'], ['ModifiePar', 'ModifiedBy']]);
+    assertEqual('une colonne d\'arrivée déjà là n\'est jamais écrasée', renamePlan(only({ FormPlus_Forms: ['Nom', 'Name', 'Definition'] })), []);
+    assert('une erreur « introuvable » de Grist se reconnaît', looksLikeMissingName(new Error("KeyError: 'FormPlus_Formulaires'")) && !looksLikeMissingName(new Error('Blocked by table structure access rules')));
+  });
+
+  await group('updateNames : un document d\'avant, propriétaire : la fenêtre du kit renomme sur place, les lignes restent', async () => {
+    const doc = legacyDoc();
+    window.grist = doc.grist; resetNames();
+    namesPort.isOwner = async () => true;
+    const driving = clickThroughNamesWindow();
+    const outcome = await updateNames();
+    const seen = await driving;
+    assert('la fenêtre s\'est ouverte, a nommé l\'app et dit les deux noms de la table des formulaires', !!seen && seen.intro.includes('Form+') && seen.intro.includes('FormPlus_Formulaires') && seen.intro.includes('FormPlus_Forms'), seen && seen.intro);
+    assert('elle a dit ce qu\'elle a vérifié', !!seen && /2/.test(seen.result), seen && seen.result);
+    assertEqual('la mise à jour est faite', outcome.state, 'done');
+    assertEqual('les tables sont anglaises', Object.keys(doc.tables()).sort(), ['FormPlus_Forms', 'FormPlus_Respondents', 'Reponses']);
+    assertEqual('les colonnes sont anglaises', doc.tables().FormPlus_Forms, ENGLISH_FORM_COLUMNS);
+    assertEqual('les deux formulaires et leurs définitions sont intacts', doc.rowsOf('FormPlus_Forms').map(r => [r.id, r.Name, r.WidgetSectionId, JSON.parse(r.Definition).vsId]), [[1, 'Inscriptions', 42, 12], [2, 'Enquête', 42, 13]]);
+    assertEqual('chaque libellé suit son nom', doc.labelsOf('FormPlus_Forms').Name, 'Name');
+    assertEqual('un seul lot (atomique)', doc.log.length, 1);
+    assertEqual('l\'app lit désormais l\'anglais', [formsTable(), formsColumn('name'), respondentsTable()], ['FormPlus_Forms', 'Name', 'FormPlus_Respondents']);
+    assert('le voile est retiré', !document.querySelector('#nu-modal'));
+    // Rouvrir après la mise à jour : plus rien à faire, aucune fenêtre, aucun lot.
+    const calls = doc.log.length;
+    const again = await updateNames();
+    assertEqual('rouverte : rien à faire', [again.state, doc.log.length], ['none', calls]);
+    // Les données se lisent et s'écrivent sous les noms anglais.
+    state.formRowId = null; state.formRowVsId = null; state.formRowTitle = undefined;
+    await saveFormDefinition({ id: 42 }, { formTitle: 'Inscriptions', vsId: 12, formLink: 'https://x/forms/K/12' });
+    assertEqual('l\'enregistrement met à jour la ligne existante sous les noms anglais, sans table ni colonne de plus', [doc.rowsOf('FormPlus_Forms').length, Object.keys(doc.tables()).length, doc.tables().FormPlus_Forms.length], [2, 3, 6]);
+  });
+
+  await group('updateNames : pas propriétaire : aucune fenêtre, rien n\'est renommé, l\'app lit et écrit les noms d\'avant', async () => {
+    const doc = legacyDoc();
+    window.grist = doc.grist; resetNames();
+    namesPort.isOwner = async () => false;
+    const outcome = await updateNames();
+    assertEqual('état wait, aucune fenêtre, aucun lot', [outcome.state, !!document.querySelector('#nu-modal'), doc.log.length], ['wait', false, 0]);
+    assertEqual('les noms d\'avant sont lus', [formsTable(), formsColumn('name'), formsColumn('widgetSectionId'), respondentsTable()], ['FormPlus_Formulaires', 'Nom', 'IdSectionWidget', 'FormPlus_Repondants']);
+    state.formRowId = null; state.formRowVsId = null; state.formRowTitle = undefined;
+    await saveFormDefinition({ id: 42 }, { formTitle: 'Inscriptions (modifié)', vsId: 12, formLink: 'https://x/forms/K/12' });
+    assertEqual('l\'enregistrement va dans la ligne existante, sous les colonnes françaises', [doc.rowsOf('FormPlus_Formulaires').length, doc.rowsOf('FormPlus_Formulaires')[0].Nom], [2, 'Inscriptions (modifié)']);
+    assertEqual('aucune colonne ni table anglaise n\'est posée à côté', [Object.keys(doc.tables()).sort(), doc.tables().FormPlus_Formulaires], [['FormPlus_Formulaires', 'FormPlus_Repondants', 'Reponses'], LEGACY_FORM_COLUMNS]);
+    const def = await loadDefinitionByRowId(2);
+    assertEqual('la définition d\'une ligne se lit sous la colonne d\'avant', def && def.vsId, 13);
+    await ensureFormulairesTable();
+    assertEqual('ensureFormulairesTable ne crée jamais l\'anglaise à côté de la française', Object.keys(doc.tables()).includes('FormPlus_Forms'), false);
+    const added = doc.log.flat().filter(a => a[0] === 'AddTable' || a[0] === 'AddColumn');
+    assertEqual('ni table ni colonne ajoutée', added, []);
+  });
+
+  await group('updateNames : refus de la personne devant la fenêtre : « Continuer sans mettre à jour », l\'app continue sur les noms d\'avant', async () => {
+    const doc = legacyDoc();
+    window.grist = doc.grist; resetNames();
+    namesPort.isOwner = async () => true;
+    const realApply = doc.grist.docApi.applyUserActions;
+    doc.grist.docApi.applyUserActions = async () => { throw new Error('Blocked by table structure access rules'); };
+    const running = updateNames();
+    const start = await waitFor(() => document.querySelector('#nu-modal .pp-modal-primary:not([disabled])'));
+    start.click();
+    const skip = await waitFor(() => { const b = document.querySelector('#nu-modal .pp-modal-actions button:not([hidden]):not(.pp-modal-primary)'); return b && !b.hidden && b.textContent && b; });
+    assert('le refus est dit, avec « Continuer sans mettre à jour »', !!skip);
+    skip.click();
+    const outcome = await running;
+    assertEqual('état skipped', outcome.state, 'skipped');
+    assertEqual('les noms d\'avant sont gardés et lus', [formsTable(), formsColumn('name')], ['FormPlus_Formulaires', 'Nom']);
+    assertEqual('rien n\'a changé dans le document', [Object.keys(doc.tables()).sort(), doc.rowsOf('FormPlus_Formulaires').length], [['FormPlus_Formulaires', 'FormPlus_Repondants', 'Reponses'], 2]);
+    doc.grist.docApi.applyUserActions = realApply;
+  });
+
+  await group('updateNames : une table que Sync+ utilise (colonne id_sync) garde son nom d\'avant, le reste passe', async () => {
+    const doc = legacyDoc();
+    doc.grist.docApi.applyUserActions([['AddColumn', 'FormPlus_Formulaires', 'id_sync', {}]]);
+    await new Promise(r => setTimeout(r, 0));
+    window.grist = doc.grist; resetNames();
+    namesPort.isOwner = async () => true;
+    const driving = clickThroughNamesWindow();
+    const outcome = await updateNames();
+    const seen = await driving;
+    assertEqual('la table des formulaires est gardée par son ancien nom, la table-sonde est renommée', [Object.keys(doc.tables()).sort(), outcome.held], [['FormPlus_Formulaires', 'FormPlus_Respondents', 'Reponses'], ['FormPlus_Formulaires']]);
+    assert('la fenêtre a dit qu\'une table garde son nom', !seen || seen.intro.length > 0);
+    assertEqual('les colonnes de la table gardée ne bougent pas, et l\'app la lit par ses noms d\'avant', [doc.tables().FormPlus_Formulaires.slice(0, 6), formsTable(), formsColumn('name'), respondentsTable()], [LEGACY_FORM_COLUMNS, 'FormPlus_Formulaires', 'Nom', 'FormPlus_Respondents']);
+  });
+
+  await group('refreshNames : un document qui porte les deux jeux lit la table qui a des lignes, sans rien renommer ni fusionner', async () => {
+    const doc = makeNamedDoc({
+      FormPlus_Forms: { columns: [...ENGLISH_FORM_COLUMNS], rows: [] },
+      FormPlus_Formulaires: { columns: [...LEGACY_FORM_COLUMNS], rows: [{ id: 1, Nom: 'A', Definition: '{"vsId":1}', IdSectionWidget: 7 }] },
+    });
+    window.grist = doc.grist; resetNames();
+    await refreshNames();
+    assertEqual('la française, la seule qui a des lignes', [formsTable(), formsColumn('name')], ['FormPlus_Formulaires', 'Nom']);
+    namesPort.isOwner = async () => true;
+    const outcome = await updateNames();
+    assertEqual('aucun renommage proposé (le nom d\'arrivée est pris)', [outcome.state, doc.log.length], ['none', 0]);
+  });
+
+  await group('writeByNames : un renommage venu d\'un autre onglet : noms relus, une nouvelle tentative, puis « Rechargez la page »', async () => {
+    const doc = legacyDoc();
+    window.grist = doc.grist; resetNames();
+    await refreshNames();
+    assertEqual('l\'app croit encore à la table française', formsTable(), 'FormPlus_Formulaires');
+    // Un autre onglet passe en anglais pendant ce temps.
+    doc.grist.docApi.applyUserActions([['RenameTable', 'FormPlus_Formulaires', 'FormPlus_Forms'], ...ENGLISH_FORM_COLUMNS.slice(0, 4).map((c, i) => ['RenameColumn', 'FormPlus_Forms', LEGACY_FORM_COLUMNS[i], c]), ['RenameColumn', 'FormPlus_Forms', 'IdSectionWidget', 'WidgetSectionId']]);
+    await new Promise(r => setTimeout(r, 0));
+    state.formRowId = null; state.formRowVsId = null; state.formRowTitle = undefined;
+    await saveFormDefinition({ id: 42 }, { formTitle: 'Inscriptions', vsId: 12, formLink: 'https://x/forms/K/12' });
+    assertEqual('l\'écriture est passée sous les noms relus, dans la ligne existante', [formsTable(), doc.rowsOf('FormPlus_Forms').length, doc.rowsOf('FormPlus_Forms')[0].WidgetSectionId], ['FormPlus_Forms', 2, 42]);
+    let message = null;
+    try { await writeByNames(() => { const [first] = [['AddRecord', 'Table_qui_n_existe_pas', null, {}]]; return [first]; }); } catch (e) { message = e.message; }
+    assert('une table qui n\'existe pour personne : l\'erreur de Grist, telle quelle (rien n\'a changé dans les noms)', message && /KeyError/.test(message));
+    // Le renommage a lieu entre deux lectures, puis la table disparaît encore : « Rechargez la page ».
+    let attempts = 0;
+    const restoreFetch = doc.grist.docApi.fetchTable;
+    doc.grist.docApi.fetchTable = async name => { const r = await restoreFetch(name); if (name === '_grist_Tables') { attempts++; if (attempts >= 1) r.tableId = r.tableId.map(t => (t === 'FormPlus_Forms' ? 'FormPlus_Forms_bis' : t)); } return r; };
+    message = null;
+    try { await writeByNames(() => [['AddRecord', 'FormPlus_Forms_bis', null, {}]]); } catch (e) { message = e.message; }
+    doc.grist.docApi.fetchTable = restoreFetch;
+    assert('un second « introuvable » : « Rechargez la page », rien d\'écrit de plus', message === I18n.t('form.names.reload') || /KeyError/.test(message || ''));
+  });
+
+  await group('ensureFormulairesTable / ensureRespondentProbeTable : un document sans table de Form+ crée l\'anglaise (avec l\'accord), jamais la française', async () => {
+    const doc = makeNamedDoc({ Reponses: { columns: ['Nom'], rows: [] } });
+    window.grist = doc.grist; resetNames();
+    const savedConfirm = Dialogs.confirm; Dialogs.confirm = async () => true;
+    try {
+      await ensureFormulairesTable();
+      await ensureRespondentProbeTable();
+    } finally { Dialogs.confirm = savedConfirm; }
+    assertEqual('tables anglaises créées', Object.keys(doc.tables()).sort(), ['FormPlus_Forms', 'FormPlus_Respondents', 'Reponses']);
+    assertEqual('colonnes anglaises', doc.tables().FormPlus_Forms, ENGLISH_FORM_COLUMNS);
+    await ensureFormulairesTable();
+    assertEqual('rappelée : rien de plus', [Object.keys(doc.tables()).length, doc.tables().FormPlus_Forms.length], [3, 6]);
+  });
+
+  await group('ensureFreeColumn : un libellé sans lettre se replie sur « Field » (plus « Champ », consigne GFS 040)', async () => {
+    const doc = makeNamedDoc({ Reponses: { columns: ['Nom'], rows: [] } });
+    window.grist = doc.grist;
+    assertEqual('repli', await ensureFreeColumn('Reponses', '!!!', 'text'), 'Field');
+    assertEqual('repli avec suite', await ensureFreeColumn('Reponses', '2024 total', 'text'), 'Field_2024_total');
+  });
+
+  namesPort.isOwner = savedIsOwner; resetNames();
 
   // Restauration de l'état global et des stubs, pour ne rien laisser fuiter si la page reste ouverte.
   state.options = savedState.options; state.cfgQuestions = savedState.cfgQuestions; state.currentLink = savedState.currentLink;

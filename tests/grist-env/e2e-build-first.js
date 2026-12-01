@@ -83,8 +83,8 @@ const shares = async () => ((await api('GET', '/tables/_grist_Shares/records')).
   };
   const freshStart = async () => {
     // Un widget neuf : on retire les formulaires gardés par les essais d'avant, comme un premier usage.
-    const rows = await api('GET', '/tables/FormPlus_Formulaires/records');
-    if (rows.records && rows.records.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Formulaires', rows.records.map((r) => r.id)]]);
+    const rows = await api('GET', '/tables/FormPlus_Forms/records');
+    if (rows.records && rows.records.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Forms', rows.records.map((r) => r.id)]]);
     const f = await openWidgetPage();
     await f.locator('#start-choices:visible').waitFor({ timeout: 20000 });
     return f;
@@ -142,9 +142,9 @@ const shares = async () => ((await api('GET', '/tables/_grist_Shares/records')).
   await w.locator('.qf-label').first().blur();
   await w.click('[data-etab="settings"]'); // quitter la carte l'enregistre
   await page.waitForTimeout(1500);
-  const defRows = await api('GET', '/tables/FormPlus_Formulaires/records');
+  const defRows = await api('GET', '/tables/FormPlus_Forms/records');
   const def = defRows.records && defRows.records[0] && JSON.parse(defRows.records[0].fields.Definition || '{}');
-  check('le formulaire est enregistré dans FormPlus_Formulaires, sans lien', !!def && !def.formLink && !def.shareKey && !def.publicUrl && def.vsId != null, JSON.stringify(def && { vsId: def.vsId, formLink: def.formLink }));
+  check('le formulaire est enregistré dans FormPlus_Forms, sans lien', !!def && !def.formLink && !def.shareKey && !def.publicUrl && def.vsId != null, JSON.stringify(def && { vsId: def.vsId, formLink: def.formLink }));
   check('…avec la question ajoutée', !!def && (def.questions || []).some((q) => q.label === 'Votre prénom'), JSON.stringify(def && def.questions));
   const copyVsId = def && def.vsId;
   check('l’onglet Paramètres explique que l’adresse viendra avec le lien', (await w.locator('#url-pending:visible').count()) === 1 && (await w.locator('#public-url:visible').count()) === 0);
@@ -202,7 +202,7 @@ const shares = async () => ((await api('GET', '/tables/_grist_Shares/records')).
   });
   const secLinked = await sections();
   check('le lien est rattaché sans nouvelle copie', secLinked.length === secPub.length, `${secPub.length} -> ${secLinked.length}`);
-  const defRows2 = await api('GET', '/tables/FormPlus_Formulaires/records');
+  const defRows2 = await api('GET', '/tables/FormPlus_Forms/records');
   const def2 = JSON.parse(defRows2.records[0].fields.Definition);
   check('la définition porte maintenant le lien, la clé et l’adresse à diffuser', !!def2.formLink && !!def2.shareKey && /#form=/.test(def2.publicUrl || ''), JSON.stringify({ formLink: def2.formLink, shareKey: !!def2.shareKey }));
   check('…avec la section gérée par Form+ (la copie), pas celle de départ', def2.formLink.endsWith(`/forms/${def2.shareKey}/${copyVsId}`), def2.formLink);
@@ -248,7 +248,7 @@ const shares = async () => ((await api('GET', '/tables/_grist_Shares/records')).
   const b2 = (await state(w)).banner;
   check('(variante) déjà publié : le bandeau dit qu’il manque le lien', /il manque le lien/i.test(b2), b2);
   check('(variante) …et propose « Coller le lien »', (await w.locator('#nolink-go').innerText()) === 'Coller le lien');
-  const defRows3 = await api('GET', '/tables/FormPlus_Formulaires/records');
+  const defRows3 = await api('GET', '/tables/FormPlus_Forms/records');
   const def3 = JSON.parse(defRows3.records[0].fields.Definition);
   const copy3 = (await sections()).find((s) => s.id === def3.vsId);
   check('(variante) la copie est publiée sous la clé de la page', !!copy3 && JSON.parse(copy3.shareOptions || '{}').publish === true);

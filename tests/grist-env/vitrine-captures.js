@@ -77,8 +77,8 @@ async function main() {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: 2, locale: 'fr-FR', colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'], bypassCSP: true });
   await ctx.route('https://docs.getgrist.com/grist-plugin-api.js', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: `eval(${JSON.stringify(pluginApi)});` }));
 
-  const old = await recs('FormPlus_Formulaires');
-  if (old.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Formulaires', old.map((r) => r.id)]]);
+  const old = await recs('FormPlus_Forms');
+  if (old.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Forms', old.map((r) => r.id)]]);
 
   const page = await ctx.newPage();
   mainPage = page;
@@ -123,7 +123,7 @@ async function main() {
 
   // ─── 3. Les questions, une par une, à la souris ───
   const savedCount = async () => {
-    const rows = await recs('FormPlus_Formulaires');
+    const rows = await recs('FormPlus_Forms');
     return rows.length ? (JSON.parse(rows[0].fields.Definition).questions || []).length : 0;
   };
   for (let i = 0; i < QUESTIONS.length; i++) {
@@ -168,12 +168,12 @@ async function main() {
   await page.keyboard.press('Control+V');
   await w.locator('#editor:visible').waitFor({ timeout: 30000 });
   for (let t = 0; t < 80; t++) {
-    const rows = await recs('FormPlus_Formulaires');
+    const rows = await recs('FormPlus_Forms');
     if (rows.length && JSON.parse(rows[rows.length - 1].fields.Definition).publicUrl) break;
     await sleep(250);
   }
 
-  const defRows = await recs('FormPlus_Formulaires');
+  const defRows = await recs('FormPlus_Forms');
   const defRow = defRows[defRows.length - 1];
   const def = JSON.parse(defRow.fields.Definition);
   console.log(`formulaire : « ${def.formTitle} », ${def.questions.length} questions, adresse ${def.publicUrl ? 'prête' : 'MANQUANTE'}`);

@@ -132,8 +132,8 @@ async function loadModel(id) {
   const visible = (f, sel) => f.locator(`${sel}:visible`).count().then((n) => n > 0);
 
   // Un document propre : les formulaires gardés par les essais d'avant sont retirés, comme un premier usage.
-  const old = await records('FormPlus_Formulaires').catch(() => []);
-  if (old.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Formulaires', old.map((r) => r.id)]]);
+  const old = await records('FormPlus_Forms').catch(() => []);
+  if (old.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Forms', old.map((r) => r.id)]]);
   const TABLE = `${T(model.table)}${Date.now().toString(36).slice(-3)}`; // jamais une table déjà là : le modèle en crée toujours une neuve
 
   // ───────────────────────── A. Ouverture au démarrage sur un modèle : rien n'est écrit ─────────────────────────
@@ -158,7 +158,7 @@ async function loadModel(id) {
   for (let i = 0; i < 160; i++) {
     if (await w.locator('#editor:visible').count()) break;
     if (await w.locator('#pp-dialog-modal:visible').count()) {
-      if (!consent) { consent = true; check('B. l’accord de créer FormPlus_Formulaires se demande AVANT toute création (aucune table de réponses encore)', !(await tableIds()).includes(TABLE)); }
+      if (!consent) { consent = true; check('B. l’accord de créer FormPlus_Forms se demande AVANT toute création (aucune table de réponses encore)', !(await tableIds()).includes(TABLE)); }
       await w.locator('#pp-dialog-modal .pp-modal-primary').first().click({ timeout: 5000 }).catch(() => {});
     }
     await page.waitForTimeout(250);
@@ -177,8 +177,8 @@ async function loadModel(id) {
   const TYPES = { text: 'Text', longtext: 'Text', number: 'Numeric', scale: 'Numeric', date: 'Date', select: 'Choice', multiselect: 'ChoiceList', timeslot: 'Choice' };
   check('B. une colonne par question qui reçoit une réponse, dans l’ordre et au bon type', JSON.stringify(cols.map((c) => [c.id, c.type])) === JSON.stringify(wanted.map((c) => [c.id, TYPES[c.kind]])), JSON.stringify(cols));
   check('B. aucune colonne en trop (pas de colonne « A » vide)', cols.length === wanted.length && !cols.some((c) => c.id === 'A'));
-  const defRows = await records('FormPlus_Formulaires');
-  check('B. une seule ligne dans FormPlus_Formulaires', defRows.length === 1, String(defRows.length));
+  const defRows = await records('FormPlus_Forms');
+  check('B. une seule ligne dans FormPlus_Forms', defRows.length === 1, String(defRows.length));
   const def = JSON.parse(defRows[0].Definition);
   check('B. le titre, l’accueil et le message de fin du modèle', def.formTitle === T(model.form.title) && def.formDescription === T(model.form.description) && def.endMessage === T(model.form.endMessage), JSON.stringify([def.formTitle, def.formDescription, def.endMessage]));
   const expected = mod.buildQuestions(model, 'fr', tableId, (() => { let n = 0; return () => `x${++n}`; })());
@@ -234,7 +234,7 @@ async function loadModel(id) {
   await w.locator('#editor:visible').waitFor({ timeout: 30000 });
   let def2 = null;
   for (let i = 0; i < 80; i++) {
-    const rows = await records('FormPlus_Formulaires');
+    const rows = await records('FormPlus_Forms');
     def2 = JSON.parse(rows[0].Definition);
     if (def2.publicUrl) break;
     await page.waitForTimeout(250);

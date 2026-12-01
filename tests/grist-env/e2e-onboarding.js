@@ -152,9 +152,9 @@ const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let
   // ─── 6. Variante : la personne clique la page dans la barre latérale de Grist (même onglet) ───
   // Le widget est détruit puis rechargé à son retour : le guide doit repartir de là où il en était.
   // Un widget qui a déjà un formulaire lié rouvre CE formulaire : on part donc d'un widget neuf en
-  // retirant les formulaires gardés dans FormPlus_Formulaires (comme un premier usage).
-  const rows = await api('GET', '/tables/FormPlus_Formulaires/records');
-  if (rows.records && rows.records.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Formulaires', rows.records.map((r) => r.id)]]);
+  // retirant les formulaires gardés dans FormPlus_Forms (comme un premier usage).
+  const rows = await api('GET', '/tables/FormPlus_Forms/records');
+  if (rows.records && rows.records.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Forms', rows.records.map((r) => r.id)]]);
   await page.reload();
   const w3 = await widget();
   await w3.locator('#start-choices:visible').waitFor({ timeout: 30000 });

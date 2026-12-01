@@ -551,31 +551,36 @@ export const STRINGS = {
     fr: 'Ouvrez ce formulaire, cliquez sur <strong>Publier</strong> puis <strong>Copier le lien</strong>, et collez-le ci-dessous.',
     en: 'Open this form, click <strong>Publish</strong> then <strong>Copy link</strong>, and paste it below.',
   },
-  'form.editor.formulairesTableTitle': { fr: 'Table « FormPlus_Formulaires »', en: '"FormPlus_Formulaires" table' },
+  'form.editor.formulairesTableTitle': { fr: 'Table « FormPlus_Forms »', en: '"FormPlus_Forms" table' },
   'form.editor.formulairesTableMsg': {
-    fr: "FormPlus enregistre la définition de chaque formulaire (questions, apparence…) dans une table de ce document, « FormPlus_Formulaires », une ligne par formulaire. Elle n'existe pas encore : la créer ?",
-    en: 'FormPlus saves each form\'s definition (questions, appearance…) in a table of this document, "FormPlus_Formulaires", one row per form. It does not exist yet: create it?',
+    fr: "FormPlus enregistre la définition de chaque formulaire (questions, apparence…) dans une table de ce document, « FormPlus_Forms », une ligne par formulaire. Elle n'existe pas encore : la créer ?",
+    en: 'FormPlus saves each form\'s definition (questions, appearance…) in a table of this document, "FormPlus_Forms", one row per form. It does not exist yet: create it?',
   },
   'form.editor.formulairesTableConfirm': { fr: 'Créer la table', en: 'Create the table' },
-  'form.editor.formulairesTableDeclined': { fr: 'Table « FormPlus_Formulaires » refusée : rien n\'a été enregistré.', en: '"FormPlus_Formulaires" table declined: nothing was saved.' },
+  'form.editor.formulairesTableDeclined': { fr: 'Table « FormPlus_Forms » refusée : rien n\'a été enregistré.', en: '"FormPlus_Forms" table declined: nothing was saved.' },
   // Consigne GFS 012, point 7 : un document touché par une version de FormPlus d'avant la
   // consigne 008 peut encore porter le portillon publié que celle-ci a retiré du code (n'importe
   // quel visiteur d'un lien sur cette page pouvait y ajouter une ligne quelconque).
   'form.editor.staleGateTitle': { fr: 'Ancienne porte restée ouverte', en: 'Old door left open' },
   'form.editor.staleGateMsg': {
-    fr: "Ce document garde une ancienne section publiée pour « FormPlus_Formulaires », posée par une version plus ancienne de FormPlus : n'importe qui avec un lien sur sa page peut encore y ajouter une ligne quelconque. Elle ne sert plus à rien (depuis, FormPlus donne autrement sa définition à un répondant). La fermer maintenant (le reste du document n'est pas touché) ?",
-    en: 'This document still has an old published section for "FormPlus_Formulaires", left by an older version of FormPlus: anyone with a link on its page can still add an arbitrary row to it. It no longer serves any purpose (FormPlus now gives its definition to a respondent a different way). Close it now (nothing else in the document is touched)?',
+    fr: "Ce document garde une ancienne section publiée pour « {table} », posée par une version plus ancienne de FormPlus : n'importe qui avec un lien sur sa page peut encore y ajouter une ligne quelconque. Elle ne sert plus à rien (depuis, FormPlus donne autrement sa définition à un répondant). La fermer maintenant (le reste du document n'est pas touché) ?",
+    en: 'This document still has an old published section for "{table}", left by an older version of FormPlus: anyone with a link on its page can still add an arbitrary row to it. It no longer serves any purpose (FormPlus now gives its definition to a respondent a different way). Close it now (nothing else in the document is touched)?',
   },
   'form.editor.staleGateConfirm': { fr: 'Fermer cette porte', en: 'Close this door' },
-  // Consigne GFS 012, point 6 : même fenêtre d'accord que pour FormPlus_Formulaires, cette table
+  // Consigne GFS 012, point 6 : même fenêtre d'accord que pour FormPlus_Forms, cette table
   // ne doit pas non plus naître sans que la personne le sache.
-  'form.editor.repondantsTableTitle': { fr: 'Table « FormPlus_Repondants »', en: '"FormPlus_Repondants" table' },
+  'form.editor.repondantsTableTitle': { fr: 'Table « FormPlus_Respondents »', en: '"FormPlus_Respondents" table' },
   'form.editor.repondantsTableMsg': {
-    fr: "Le mode interne a besoin d'une table technique partagée, « FormPlus_Repondants », pour retrouver l'adresse de qui répond (jamais pour le lien public). Elle n'existe pas encore : la créer ?",
-    en: 'Internal mode needs a shared technical table, "FormPlus_Repondants", to find out who is answering (never for the public link). It does not exist yet: create it?',
+    fr: "Le mode interne a besoin d'une table technique partagée, « FormPlus_Respondents », pour retrouver l'adresse de qui répond (jamais pour le lien public). Elle n'existe pas encore : la créer ?",
+    en: 'Internal mode needs a shared technical table, "FormPlus_Respondents", to find out who is answering (never for the public link). It does not exist yet: create it?',
   },
   'form.editor.repondantsTableConfirm': { fr: 'Créer la table', en: 'Create the table' },
-  'form.editor.repondantsTableDeclined': { fr: 'Table « FormPlus_Repondants » refusée : mode interne non activé.', en: '"FormPlus_Repondants" table declined: internal mode not enabled.' },
+  'form.editor.repondantsTableDeclined': { fr: 'Table « FormPlus_Respondents » refusée : mode interne non activé.', en: '"FormPlus_Respondents" table declined: internal mode not enabled.' },
+  // Consigne GFS 040 f : une écriture a répondu « introuvable » juste après un renommage venu d'un autre onglet ou d'une autre personne, et la nouvelle tentative (noms relus) a échoué aussi.
+  'form.names.reload': {
+    fr: 'Les noms des tables de ce document viennent de changer (un autre onglet ou une autre personne les a mis à jour). Rechargez la page.',
+    en: 'The names of this document\'s tables have just changed (another tab or another person updated them). Reload the page.',
+  },
   'form.editor.defaultFormulaireName': { fr: 'Formulaire sans titre', en: 'Untitled form' },
 
   // ───────────────────────── respond.js : écran du répondant ─────────────────────────

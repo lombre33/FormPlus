@@ -53,7 +53,9 @@ async function runOnce(browser, locale) {
 
   const summary = (await page.textContent('#test-summary')).trim();
   const log = (await page.textContent('#test-log')) || '';
-  const failLines = log.split('\n').filter((l) => l.startsWith('✗'));
+  // Chaque échec avec sa ligne de détail (l'exception ou l'écart, indentés sous le nom du test dans le journal) : sans elle, un « (exception) » ne dit pas laquelle.
+  const logLines = log.split('\n');
+  const failLines = logLines.flatMap((l, at) => (l.startsWith('✗') ? [l, ...(logLines[at + 1] && logLines[at + 1].startsWith('    ') ? [logLines[at + 1]] : [])] : []));
 
   await context.close();
   return { locale, summary, failLines, consoleErrors };

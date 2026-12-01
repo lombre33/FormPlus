@@ -95,8 +95,8 @@ let mainPage;
     const T = (v) => mod.pick(v, 'fr');
     console.log(`── ${model.id}`);
     // Un seul formulaire géré à la fois : les lignes des modèles d'avant sont retirées (leurs tables et pages restent).
-    const old = await records('FormPlus_Formulaires').catch(() => []);
-    if (old.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Formulaires', old.map((r) => r.id)]]);
+    const old = await records('FormPlus_Forms').catch(() => []);
+    if (old.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Forms', old.map((r) => r.id)]]);
 
     hosted = true;
     let w = await openWidget({ fichier: null, type: mod.MODEL_TYPE, dossier: '', raison: 'modele', modele: { id: model.id } });
@@ -134,7 +134,7 @@ let mainPage;
     await w.locator('#editor:visible').waitFor({ timeout: 30000 });
     let def = null;
     for (let t = 0; t < 80; t++) {
-      const rows = await records('FormPlus_Formulaires');
+      const rows = await records('FormPlus_Forms');
       def = JSON.parse(rows[0].Definition);
       if (def.publicUrl) break;
       await page.waitForTimeout(250);

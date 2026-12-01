@@ -59,8 +59,8 @@ const recs = async (table) => (await api('GET', `/tables/${table}/records`)).rec
   ctx.on('page', (p) => p.on('pageerror', (e) => problems.push(`PAGEERROR ${e.message}`)));
 
   // Partir d'un widget sans formulaire gardé (comme un premier usage).
-  const old = await recs('FormPlus_Formulaires');
-  if (old.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Formulaires', old.map((r) => r.id)]]);
+  const old = await recs('FormPlus_Forms');
+  if (old.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Forms', old.map((r) => r.id)]]);
 
   const page = await ctx.newPage();
   await page.goto(`${GRIST}/test/login?username=test@formplus.local&name=Test%20FormPlus&next=${encodeURIComponent(GRIST + '/o/' + info.org)}`);
@@ -106,7 +106,7 @@ const recs = async (table) => (await api('GET', `/tables/${table}/records`)).rec
     const sections = await recs('_grist_Views_section');
     return { pages, views, sections };
   };
-  const rowFor = async (tableName) => (await recs('FormPlus_Formulaires')).map((r) => ({ id: r.id, name: r.fields.Nom, def: JSON.parse(r.fields.Definition || '{}') })).find((r) => String(r.def.formTitle || r.name || '').includes(tableName) || (r.def.questions || []).some(() => false));
+  const rowFor = async (tableName) => (await recs('FormPlus_Forms')).map((r) => ({ id: r.id, name: r.fields.Name, def: JSON.parse(r.fields.Definition || '{}') })).find((r) => String(r.def.formTitle || r.name || '').includes(tableName) || (r.def.questions || []).some(() => false));
 
   // ─── 1. Le premier formulaire, de bout en bout (comme e2e-onboarding.js) ───
   const stamp = Date.now().toString(36);
@@ -127,7 +127,7 @@ const recs = async (table) => (await api('GET', `/tables/${table}/records`)).rec
   await w.locator('#guide-link').focus();
   await page.keyboard.press('Control+V');
   await consent();
-  const rowA = (await recs('FormPlus_Formulaires'))[0];
+  const rowA = (await recs('FormPlus_Forms'))[0];
   const defA = JSON.parse(rowA.fields.Definition);
   check('le premier formulaire garde sa clé', defA.shareKey === keyA, `${defA.shareKey} / ${keyA}`);
   await gristA.close();
@@ -140,7 +140,7 @@ const recs = async (table) => (await api('GET', `/tables/${table}/records`)).rec
   check('la case « Même lien » est proposée', (await box.count()) === 1);
   check('…décochée', !(await box.isChecked()));
   const phrase = await w.locator('.guide-same').innerText();
-  check('…elle nomme le premier formulaire', phrase.includes(String(rowA.fields.Nom)), phrase);
+  check('…elle nomme le premier formulaire', phrase.includes(String(rowA.fields.Name)), phrase);
   check('…dit ce que ça évite et ce que ça coûte', /rien à copier/.test(phrase) && /les deux/.test(phrase), phrase);
   await w.locator('body').screenshot({ path: path.join(SHOTS, 'b1-guide-case.png') });
 
@@ -150,7 +150,7 @@ const recs = async (table) => (await api('GET', `/tables/${table}/records`)).rec
   await w.click('#guide-publish');
   await consent(); // l'étape de collage est franchie par Form+ : on arrive directement à l'éditeur (après l'accord de Form+)
   check('cochée : l’éditeur s’affiche sans étape de collage', (await w.locator('#start-panel-guide:visible').count()) === 0);
-  const rows = await recs('FormPlus_Formulaires');
+  const rows = await recs('FormPlus_Forms');
   const defs = rows.map((r) => JSON.parse(r.fields.Definition));
   const defB = defs.find((d) => d.vsId !== defA.vsId);
   check('deux formulaires gérés', defs.length === 2 && !!defB);

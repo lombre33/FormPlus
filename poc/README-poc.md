@@ -119,7 +119,7 @@ Sur cette seconde page, ouvrez la configuration du widget et cliquez de nouveau 
 
 ### Dépannage : « JSON.parse: unexpected character at line 1 column 2 »
 
-Une version du widget du 16 septembre 2026 a écrit la clé `customView` des options de section en objet au lieu d'une chaîne JSON, ce qui fait planter la page qui porte le widget. Ne concerne qu'un formulaire pas encore migré vers la table `FormPlus_Formulaires` (consigne 007) : depuis, une nouvelle sauvegarde n'écrit plus jamais dans les options de section. Deux remèdes, du plus simple au plus technique :
+Une version du widget du 16 septembre 2026 a écrit la clé `customView` des options de section en objet au lieu d'une chaîne JSON, ce qui fait planter la page qui porte le widget. Ne concerne qu'un formulaire pas encore migré vers la table `FormPlus_Forms` (consigne 007) : depuis, une nouvelle sauvegarde n'écrit plus jamais dans les options de section. Deux remèdes, du plus simple au plus technique :
 
 1. Si l'onglet du concepteur est encore ouvert sans rechargement : **Annuler** (Ctrl+Z ou la flèche en haut du document).
 2. Sinon : `python poc/repair_section_options.py "<adresse du document>" --api-key <clé API Grist>`, la clé API se crée dans Profil, Paramètres du compte. Option `--dry-run` pour prévisualiser. (Outil externe, exécuté hors de Grist — l'ancien widget Personnalisé `#repair` qui faisait la même chose depuis le document a disparu avec la 007, le courtier de GFS refusant toute écriture dans les options d'une section.)

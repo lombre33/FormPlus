@@ -7,7 +7,7 @@
 // Toujours réencodée en JPEG au moment de l'insertion (coller ou choisir une pièce jointe) et
 // jamais stockée telle quelle : une capture d'écran collée depuis le presse-papiers pèse souvent
 // plusieurs Mo en PNG, bien au-delà de ce qu'une image de description justifie une fois stockée
-// en base64 dans la cellule Definition du document (voir FormPlus_Formulaires, grist-meta.js).
+// en base64 dans la cellule Definition du document (voir FormPlus_Forms, grist-meta.js).
 export const IMAGE_MAX_DIMENSION = 1200;
 export const IMAGE_JPEG_QUALITY = 0.85;
 export const IMAGE_MAX_DATA_URL_BYTES = 1_500_000;

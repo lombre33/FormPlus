@@ -72,8 +72,8 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
   const dist = leafletDist();
   const pluginApi = await get(`${GRIST}/grist-plugin-api.js`);
   const have = new Set(((await api('GET', '/tables/_grist_Tables/records')).records || []).map((r) => r.fields.tableId));
-  if (!have.has('FormPlus_Formulaires')) {
-    await api('POST', '/apply', [['AddTable', 'FormPlus_Formulaires', [['Nom', 'Text'], ['TypeFormulaire', 'Text'], ['DateModif', 'DateTime'], ['ModifiePar', 'Text'], ['Definition', 'Text'], ['IdSectionWidget', 'Numeric']].map(([id, type]) => ({ id, type }))]]);
+  if (!have.has('FormPlus_Forms')) {
+    await api('POST', '/apply', [['AddTable', 'FormPlus_Forms', [['Name', 'Text'], ['FormType', 'Text'], ['ModifiedAt', 'DateTime'], ['ModifiedBy', 'Text'], ['Definition', 'Text'], ['WidgetSectionId', 'Numeric']].map(([id, type]) => ({ id, type }))]]);
   }
 
   const browser = await chromium.launch();
@@ -119,8 +119,8 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
   await page.waitForTimeout(2500);
   if (!(await w.locator('#start-choices:visible').count())) {
     // Le document de test garde un formulaire d'un essai d'avant : on repart d'une table vide, comme un premier usage.
-    const rows = (await api('GET', '/tables/FormPlus_Formulaires/records')).records || [];
-    if (rows.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Formulaires', rows.map((r) => r.id)]]);
+    const rows = (await api('GET', '/tables/FormPlus_Forms/records')).records || [];
+    if (rows.length) await api('POST', '/apply', [['BulkRemoveRecord', 'FormPlus_Forms', rows.map((r) => r.id)]]);
     await page.reload();
     await page.getByText('FormPlus', { exact: true }).first().click();
     w = await widget();
@@ -161,7 +161,7 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
   await mapBtn.click();
   await w.click('[data-etab="settings"]'); // quitter la carte l'enregistre
   await page.waitForTimeout(2000);
-  const rows = (await api('GET', '/tables/FormPlus_Formulaires/records')).records || [];
+  const rows = (await api('GET', '/tables/FormPlus_Forms/records')).records || [];
   const def = rows.length ? JSON.parse(rows[rows.length - 1].fields.Definition || '{}') : {};
   check('la question est enregistrée avec le type map', (def.questions || []).some((q) => q.kind === 'map'), JSON.stringify(def.questions));
 

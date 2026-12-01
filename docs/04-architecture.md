@@ -42,7 +42,7 @@ Un rôle par fichier, chargé depuis `main.js` (le seul `<script type="module">`
 | `links.js` | Analyse du lien de formulaire, décodage des options stockées, migration de l'ancien format |
 | `diag.js` | Journal de diagnostic affiché dans les écrans (`#diag`, `#diag-fill`) |
 | `state.js` | État mutable partagé entre l'écran de configuration et le rendu répondant (un seul objet, voir plus bas) |
-| `grist-meta.js` | Lecture des métadonnées du document (`_grist_Views_section`…), table `FormPlus_Formulaires` (`ensureFormulairesTable`, `saveFormDefinition`, `resolveMyDefinition`, `fetchManagedVsIds`), `ensureTableGate`, `ensureChoiceField`, `probeCanEdit` |
+| `grist-meta.js` | Lecture des métadonnées du document (`_grist_Views_section`…), table `FormPlus_Forms` (`ensureFormulairesTable`, `saveFormDefinition`, `resolveMyDefinition`, `fetchManagedVsIds`), la mise à jour des noms au démarrage (`updateNames`, `refreshNames`, `writeByNames`), `ensureTableGate`, `ensureChoiceField`, `probeCanEdit` |
 | `config-editor.js` | Tout l'écran de configuration : questions, apparence, import des champs natifs |
 | `publish-guide.js` | Guide de publication en 3 étapes affiché après « Créer le formulaire » : (1) un bouton qui publie à la place de la personne (`publishFormSection`, `grist-meta.js` : les actions du bouton Publier de Grist ; refusé, il laisse le geste à la main, détecté toute seule par `shareOptions` de la section) ; (2) copier le lien dans Grist (page renommée et ouverte par un lien direct, ou adresse à copier dans GFS) ; (3) collage du lien, qui lance `generate()`. Seule la clé de partage est hors de portée d'un widget (`tests/grist-env/probe-share-key.js`). Noté dans `GfsLink.storage` pour survivre à un rechargement. **« Construire le formulaire d'abord »** (`buildNow` → `buildWithoutLink`, `config-editor.js`) en sort sans lien : la copie gérée existe, publiée ou non, l'éditeur s'ouvre avec son bandeau de rappel (`refreshLinkBanner`). **Mode rattachement** (`startAttachGuide`) : le bandeau rouvre ce guide sur la copie existante pour publier (la copie ET la section d'origine de la page, sinon Grist y montre « Publier » au lieu de « Partager ») puis coller le lien (`attachLink` : même page, clé essayée avant d'être enregistrée) |
 | `templates.js` | Les modèles de formulaire (consigne GFS 033) : titre, accueil, message de fin et questions de chacun, en français et en anglais, sans aucune importation (se charge aussi sous Node). C'est la SEULE source : `modeles/modeles.json` (le catalogue que GFS copie, avec les vignettes `modeles/*.webp`) s'en déduit (`node tests/check-modeles.mjs --ecrire`). « Nouveau > Depuis un modèle » de GFS ouvre Form+ sur un modèle (`raison: 'modele'`, `main.js`) : `showModelPanel` (`config-editor.js`) le montre sans rien écrire, `createFormFromModel` crée la table des réponses, le formulaire natif et la copie gérée, avec les questions du modèle, en un seul enregistrement (`seed` de `prepareForm`) |
@@ -67,8 +67,8 @@ modifierait et verrait changer ; un objet partagé, si.
 
 Depuis l'entrée dans GFS (consigne 007, voir `GFS-ETAT.md`), la définition de chaque formulaire
 (lien du formulaire, questions, apparence) est une ligne de la table du document
-`FormPlus_Formulaires` — colonne `Definition`, la définition entière en JSON. Chaque instance du
-widget retrouve sa propre ligne via `IdSectionWidget` (l'id de la section qui héberge le widget
+`FormPlus_Forms` — colonne `Definition`, la définition entière en JSON. Chaque instance du
+widget retrouve sa propre ligne via `WidgetSectionId` (l'id de la section qui héberge le widget
 lui-même, auto-découverte par `findMySection`/référent, voir `resolveMyDefinition`) ; un répondant
 anonyme la lit via l'API REST du partage (`ensureTableGate` ouvre l'accès en lecture à cette
 table), en comparant `Definition.vsId` (l'id du formulaire natif) à celui de son lien.
@@ -81,6 +81,35 @@ pas encore migrés (migration à leur premier enregistrement, voir `resolveMyDef
 formulaire mal sérialisé à cet endroit cassait le chargement de toute la page Grist qui porte le
 widget ; `poc/repair_section_options.py` (outil externe, hors app) reste disponible pour ces
 documents encore sur l'ancien format.
+
+### Deux jeux de noms, et le passage à l'anglais (consigne GFS 040)
+
+Depuis le 1er déc. 2026 Form+ écrit tout en anglais dans le document de la personne : `FormPlus_Forms`
+(colonnes `Name`, `FormType`, `ModifiedAt`, `ModifiedBy`, `Definition`, `WidgetSectionId`) et
+`FormPlus_Respondents` (colonne `Email`). Un document fait avant porte encore `FormPlus_Formulaires`
+(`Nom`, `TypeFormulaire`, `DateModif`, `ModifiePar`, `Definition`, `IdSectionWidget`) et
+`FormPlus_Repondants`. **L'app lit les deux jeux, sans date de fin** (`poc/js/names.js` : `chooseNames`
+juge un schéma, `formsTable()`, `formsColumn(clé)` et `respondentsTable()` disent les noms que le
+document a ; `refreshNames()` de `grist-meta.js` les relit) et **ne crée jamais l'anglais à côté du
+français** (`ensureFormulairesTable`, `ensureRespondentProbeTable` relisent les noms avant de créer).
+Ce qui ne change jamais de nom : `FormPlus_Pub_<vsId>` et `FormPlusDef_<vsId>` (un visiteur d'un lien
+public les retrouve par ce nom exact), `FormPlus_src_*`, la colonne `Definition`, `Email`.
+
+Le renommage lui-même ne se fait **jamais en silence** : au démarrage (`updateNames`, appelé par
+`main.js` avant toute lecture d'une table par son nom), s'il reste des noms d'avant, la fenêtre
+commune du kit (`kit/js/names-update`, `NamesUpdate.run`) s'ouvre, bloquante, **seulement pour qui est
+propriétaire** (`proveOwner` : dans GFS `contexte.role.proprietaire` et rien d'autre ; seule, un `GET
+/webhooks` avec le jeton complet, que Grist réserve aux propriétaires), dit que les données ne changent
+pas et les noms qui changent, puis envoie UN lot (`RenameTable`, `RenameColumn`, `ModifyColumn` du
+libellé, calculé par `renamePlan` d'après les noms que le document a maintenant) et le vérifie. Une
+table qui porte la colonne `id_sync` (Sync+) garde son nom d'avant (le kit la retire du lot) ; un
+document qui porte déjà les deux tables n'est pas renommé (le nom d'arrivée est pris) : l'app lit celle
+qui a des lignes, l'anglaise si les deux en ont ou aucune. Un autre rôle, un refus ou une panne : l'app
+continue sur les noms que le document a. Une écriture qui répond « introuvable » juste après un
+renommage venu d'ailleurs relit les noms et recommence une fois (`writeByNames`), puis dit « Rechargez
+la page ». Essais : `poc/js/tests.js` (deux jeux de noms, fenêtre du kit pilotée) et
+`tests/grist-env/e2e-names-update.js` (un vrai Grist : propriétaire, éditeur, Sync+, GFS simulé, refus,
+visiteur public après renommage).
 
 ## Pourquoi `poc/` et `widget.html` gardent leur nom et leur emplacement
 
