@@ -80,6 +80,12 @@ for i in $(seq 1 40); do
     API_KEY="$CANDIDATE"
     break
   fi
+  # Relance sur des données déjà là (le dossier gardé entre deux lancements) : Grist refuse d'en fabriquer une
+  # seconde (« An apikey is already set »). On reprend alors celle que le lancement d'avant a notée.
+  if printf '%s' "$CANDIDATE" | grep -q 'apikey is already set' && [ -s "$STATE_DIR/apikey.txt" ]; then
+    API_KEY=$(cat "$STATE_DIR/apikey.txt")
+    break
+  fi
   sleep 2
 done
 if [ -z "$API_KEY" ]; then

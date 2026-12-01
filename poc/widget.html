@@ -20,8 +20,9 @@
        window.grist reste vide et le widget ne quitte jamais "Connexion à Grist…" (consigne GFS
        018, panne vue par le porteur le 04/11 dans le Grist de la DINUM). Leaflet (carte GPS,
        INACTIVE : js/kinds.js, rien ne pose FORMPLUS_ENABLE_MAP) : les deux fichiers de la 1.9.4
-       par leur adresse exacte et versionnée, jamais unpkg.com entier (règle S4) ; js/respond.js
-       les charge avec leur empreinte (SRI).
+       par leur adresse exacte et versionnée chez jsDelivr (le CDN de la suite depuis le 25/11,
+       consigne GFS 041), jamais cdn.jsdelivr.net entier (règle S4) ; js/respond.js les charge
+       avec leur empreinte (SRI).
      - style-src : 'self' + la feuille de Leaflet exacte. 'unsafe-inline' reste nécessaire : une
        vingtaine d'attributs style="…" ici et dans les gabarits de js/ (largeurs, affichage) ; GFS
        le note sans le compter contre l'app (règle S4).
@@ -39,7 +40,7 @@
      - form-action 'none' : le <form> du répondant n'est jamais soumis par le navigateur
        (novalidate, submit intercepté, envoi par fetch) ; la redirection d'après envoi passe par
        location.href, que form-action ne concerne pas. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' https://docs.getgrist.com/grist-plugin-api.js https://unpkg.com/leaflet@1.9.4/dist/leaflet.js; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css; img-src 'self' data: https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/dist/images/; connect-src 'self' https:; font-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' https://docs.getgrist.com/grist-plugin-api.js https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css; img-src 'self' data: https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/images/; connect-src 'self' https:; font-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>FormPlus</title>
 <!-- Consigne GFS 023 : script CLASSIQUE (pas type="module"), avant les feuilles, pour poser
      [data-gfs-pending] avant la première image - voir js/gfs-pending.js. -->

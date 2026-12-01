@@ -5,7 +5,7 @@
 FormPlus est zéro-dépendance par architecture (voir `04-architecture.md`) : aucun build, aucun
 script tiers, tout servi tel quel par GitHub Pages. Le type de question « Lieu sur carte », pour
 afficher une vraie carte cliquable (fond OpenStreetMap), est la seule exception : il charge la
-bibliothèque [Leaflet](https://leafletjs.com/) depuis un CDN (`unpkg.com`), à la demande, et
+bibliothèque [Leaflet](https://leafletjs.com/) depuis un CDN (`cdn.jsdelivr.net`, le CDN de la suite depuis le 25/11/2026, consigne GFS 041), à la demande, et
 seulement si une question de ce type existe dans le formulaire ouvert.
 
 Comme on ne sait pas à l'avance si la plateforme qui héberge le widget autorise ce script tiers
@@ -35,16 +35,16 @@ l'autoriser lui-même :
    <script>window.FORMPLUS_ENABLE_MAP = true;</script>
    ```
 2. **Autoriser en CSP** (ou équivalent liste blanche réseau) :
-   - le script `https://unpkg.com/leaflet@1.9.4/dist/leaflet.js` et la feuille de style
-     `https://unpkg.com/leaflet@1.9.4/dist/leaflet.css` (`script-src`/`style-src`) — ou héberger ces
+   - le script `https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js` et la feuille de style
+     `https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css` (`script-src`/`style-src`) — ou héberger ces
      deux fichiers soi-même et changer `LEAFLET_CDN_URL`/`LEAFLET_CDN_CSS` dans `poc/js/kinds.js` ;
      **depuis la consigne GFS 037, `poc/widget.html` nomme déjà ces deux adresses exactes** (jamais
-     `unpkg.com` entier, règle S4) et `loadLeaflet` les charge avec leur empreinte SRI
+     `cdn.jsdelivr.net` entier, règle S4) et `loadLeaflet` les charge avec leur empreinte SRI
      (`LEAFLET_CDN_JS_INTEGRITY`/`LEAFLET_CDN_CSS_INTEGRITY`) : changer de version, c'est changer les
      adresses ET les deux empreintes (`npm pack leaflet@<version>`, puis `openssl dgst -sha256 -binary
      dist/leaflet.js | openssl base64 -A`, précédé de `sha256-`) ;
    - les tuiles `https://{a,b,c}.tile.openstreetmap.org` (`img-src` ; Leaflet les charge comme des
-     images, pas par `fetch`) et les images de Leaflet sous `https://unpkg.com/leaflet@1.9.4/dist/images/`
+     images, pas par `fetch`) et les images de Leaflet sous `https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/images/`
      (marqueur) : **depuis le 23 nov 2026, `poc/widget.html` les nomme une à une** dans `img-src`
      (plus de `https:` : le logo n'est plus une adresse, voir `GFS-ETAT.md`, « Adresses que l'app
      appelle »). Un autre fournisseur de tuiles, c'est une autre adresse à ajouter à `img-src`.
@@ -67,7 +67,7 @@ cas, FormPlus ne doit **ni fixer lui-même l'adresse CDN, ni inventer sa propre 
 fermé), l'ajoute à son catalogue et répond par une consigne.
 
 Tant que GFS n'a pas répondu (l'étape « liste des bibliothèques » du plan n'est pas commencée), le
-mécanisme autonome ci-dessus (`window.FORMPLUS_ENABLE_MAP` + adresse unpkg.com câblée dans
+mécanisme autonome ci-dessus (`window.FORMPLUS_ENABLE_MAP` + adresse jsDelivr câblée dans
 `poc/js/kinds.js`) reste la version provisoire, valable **hors GFS**. Une fois la réponse reçue, cette
 page et `LEAFLET_CDN_URL`/`LEAFLET_CDN_CSS` seront mis à jour avec l'adresse que GFS donnera, sans rien
 changer côté répondant ni à la colonne Grist de destination.

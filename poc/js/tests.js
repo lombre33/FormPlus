@@ -302,9 +302,11 @@ export async function runTests() {
     for (const name of ['font-src', 'media-src', 'frame-src', 'worker-src']) assertEqual(`${name} fermé`, dir[name], ['\'none\'']);
     const wide = Object.entries(dir).filter(([, sources]) => sources.some((src) => src === 'https:' || src === 'http:' || src === '*')).map(([name]) => name).sort();
     assertEqual('https: large seulement en connect-src (l\'exception dite de la règle S3) : img-src est fermé depuis le 23/11 (le logo est une image intégrée)', wide, ['connect-src']);
-    assert('img-src : \'self\', data:, les tuiles OpenStreetMap et le dossier d\'images de Leaflet, rien d\'autre', dir['img-src'].every((src) => ['\'self\'', 'data:', 'https://a.tile.openstreetmap.org', 'https://b.tile.openstreetmap.org', 'https://c.tile.openstreetmap.org', 'https://unpkg.com/leaflet@1.9.4/dist/images/'].includes(src)), dir['img-src'].join(' '));
+    assert('img-src : \'self\', data:, les tuiles OpenStreetMap et le dossier d\'images de Leaflet, rien d\'autre', dir['img-src'].every((src) => ['\'self\'', 'data:', 'https://a.tile.openstreetmap.org', 'https://b.tile.openstreetmap.org', 'https://c.tile.openstreetmap.org', 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/images/'].includes(src)), dir['img-src'].join(' '));
     assert('aucun script en ligne ni data:/blob: pour un script (S4)', !dir['script-src'].some((src) => src === '\'unsafe-inline\'' || src === 'data:' || src === 'blob:'));
-    assert('aucune source unpkg.com sans chemin (S4) : script-src et style-src', ![...dir['script-src'], ...dir['style-src']].some((src) => /^https:\/\/unpkg\.com\/?$/.test(src)));
+    assert('jsDelivr seulement par adresse exacte (S4) : script-src, style-src et img-src, jamais cdn.jsdelivr.net entier', ![...dir['script-src'], ...dir['style-src'], ...dir['img-src']].some((src) => /^https:\/\/cdn\.jsdelivr\.net\/?$/.test(src)));
+    assert('la politique ne nomme plus unpkg.com (consigne GFS 041 : le CDN de la suite est jsDelivr)', !/unpkg\.com/.test(csp), csp);
+    assert('les adresses de Leaflet sont chez cdn.jsdelivr.net, version exacte 1.9.4', [LEAFLET_CDN_URL, LEAFLET_CDN_CSS].every((u) => /^https:\/\/cdn\.jsdelivr\.net\/npm\/leaflet@1\.9\.4\/dist\/leaflet\.(js|css)$/.test(u)), `${LEAFLET_CDN_URL} ${LEAFLET_CDN_CSS}`);
     assert('script-src nomme l\'adresse exacte du script de Leaflet (LEAFLET_CDN_URL)', dir['script-src'].includes(LEAFLET_CDN_URL));
     assert('style-src nomme l\'adresse exacte de la feuille de Leaflet (LEAFLET_CDN_CSS)', dir['style-src'].includes(LEAFLET_CDN_CSS));
     assert('les empreintes SRI de Leaflet ont la forme sha256-<43 caractères>=', [LEAFLET_CDN_JS_INTEGRITY, LEAFLET_CDN_CSS_INTEGRITY].every((h) => /^sha256-[A-Za-z0-9+/]{43}=$/.test(h)));
