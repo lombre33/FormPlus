@@ -9,6 +9,7 @@ import { probeCanEdit, probeRespondentIdentity, definitionFieldColId, fetchNativ
 import { diag, fragmentFormLink } from './diag.js';
 import { state } from './state.js';
 import { imageBlockHtml, safeImageDataUrl } from './image-block.js';
+import { readPrefillParams, nativePrefill, questionPrefill, matchOption, PREFILLABLE_KINDS } from './prefill.js';
 
 // ───────────────────────── Rendu répondant (formulaire natif + questions supplémentaires) ─────────────────────────
 
@@ -34,7 +35,11 @@ export function renderNativeField(id, fl, prefillParams) {
   const nameAttr = esc(name);
   const req = o.formRequired ? 'req' : '';
   const hidden = o.formIsHidden;
-  const prefill = o.formAcceptFromUrl ? prefillParams.get(name) : null;
+  // Valeur de départ lue dans l'adresse (prefill.js) : seulement si le champ l'accepte (option Grist « Accepter la valeur
+  // depuis l'URL »), déjà validée pour son type, jamais qu'une option réellement offerte pour un choix. Posée plus bas par
+  // les attributs value/checked/selected, tous échappés.
+  const prefill = nativePrefill(fl, prefillParams);
+  const prefilled = prefill != null && prefill !== false; // Oui/non « false » = case décochée, rien à signaler
   const labelId = `qlabel-i${id}`;
   const errId = `err-i${id}`;
   // Obligatoire : attribut HTML natif `required` (jamais pour bloquer l'envoi — le <form> reste
@@ -63,7 +68,7 @@ export function renderNativeField(id, fl, prefillParams) {
     case 'Int': case 'Numeric':
       input = `<input id="i${id}" type="number" step="any" name="${nameAttr}" value="${esc(prefill ?? '')}"${reqAttr}${describedBy}>`; break;
     case 'Bool':
-      input = `<label class="switch"><input id="i${id}" type="checkbox" name="${nameAttr}"${reqAttr}${describedBy} ${prefill === 'true' ? 'checked' : ''}> ${I18n.t('form.respond.yes')}</label>`; break;
+      input = `<label class="switch"><input id="i${id}" type="checkbox" name="${nameAttr}"${reqAttr}${describedBy} ${prefill === true ? 'checked' : ''}> ${I18n.t('form.respond.yes')}</label>`; break;
     case 'Date':
       input = `<input id="i${id}" type="date" name="${nameAttr}" value="${esc(prefill ?? '')}"${reqAttr}${describedBy}>`; break;
     case 'DateTime':
@@ -89,7 +94,7 @@ export function renderNativeField(id, fl, prefillParams) {
       // ARIA ne l'autorise pas sur role="group" (confirmé par axe-core, règle "aria-allowed-attr")
       // — seuls l'astérisque visuel (classe .req) et le message d'erreur lié (aria-describedby,
       // ci-dessous) restent disponibles pour ce cas, limitation ARIA assumée.
-      input = `<div class="pv-pill-group" role="group" aria-labelledby="${labelId}">${opts.map(([v, l]) => `<label class="pv-pill"><input type="checkbox" name="${nameAttr}[]" value="${esc(v)}"${describedBy}><span>${esc(l)}</span></label>`).join('')}</div>`;
+      input = `<div class="pv-pill-group" role="group" aria-labelledby="${labelId}">${opts.map(([v, l]) => `<label class="pv-pill"><input type="checkbox" name="${nameAttr}[]" value="${esc(v)}"${describedBy}${Array.isArray(prefill) && prefill.includes(String(v)) ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>`;
       break;
     }
     case 'Attachments':
@@ -99,7 +104,7 @@ export function renderNativeField(id, fl, prefillParams) {
         ? `<textarea id="i${id}" name="${nameAttr}"${reqAttr}${describedBy} rows="${o.formTextLineCount || 3}">${esc(prefill ?? '')}</textarea>`
         : `<input id="i${id}" type="text" name="${nameAttr}" value="${esc(prefill ?? '')}"${reqAttr}${describedBy} ${o.formTextMaximumLength ? `maxlength="${o.formTextMaximumLength}"` : ''}>`;
   }
-  return `<div class="q pv-q" data-native="1" data-type="${fl.type}" data-col="${nameAttr}" data-required="${o.formRequired ? 1 : 0}" ${hidden ? 'hidden' : ''}>${head}${input}<div class="err-msg" id="${errId}">${I18n.t('form.respond.fieldRequired')}</div></div>`;
+  return `<div class="q pv-q" data-native="1" data-type="${fl.type}" data-col="${nameAttr}" data-required="${o.formRequired ? 1 : 0}"${prefilled ? ' data-prefilled="1"' : ''} ${hidden ? 'hidden' : ''}>${head}${input}<div class="err-msg" id="${errId}">${I18n.t('form.respond.fieldRequired')}</div></div>`;
 }
 
 // Lit la valeur courante d'un champ à choix unique, qu'il s'affiche en menu déroulant (élément
@@ -337,7 +342,10 @@ export function renderExtraQuestion(q) {
     default:
       input = `<input id="eq-${q.id}" type="text"${reqAttr}${describedBy}>`;
   }
-  return `<div class="q pv-q" data-extra="${q.id}" data-kind="${q.kind}" data-required="${q.required ? 1 : 0}">
+  // Question masquée (q.urlHidden) : sa valeur vient du lien, le répondant ne la voit pas (voir prefill.js). Jamais masquée
+  // sans q.acceptFromUrl : sans lien pour la remplir, elle serait une question qu'on ne peut ni voir ni remplir.
+  const hiddenByLink = !!(q.acceptFromUrl && q.urlHidden && PREFILLABLE_KINDS.has(q.kind));
+  return `<div class="q pv-q" data-extra="${q.id}" data-kind="${q.kind}" data-required="${q.required ? 1 : 0}"${hiddenByLink ? ' hidden' : ''}>
     <label class="title ${req}" id="${labelId}"${titleFor}>${esc(q.label)}</label>
     ${q.description ? `<p class="desc pv-hint">${esc(q.description)}</p>` : ''}
     ${imageBlockHtml(q.image)}
@@ -431,7 +439,7 @@ function testSkipDefault() {
 // exemple) — même écart à combler ici, pour que la navigation page par page bloque exactement
 // sur les mêmes cas que l'envoi final, pas une version plus permissive.
 function isRequiredFieldMissing(q) {
-  if (q.classList.contains('cond-hidden')) return false;
+  if (q.classList.contains('cond-hidden') || q.hidden) return false; // masquée par le lien : le répondant ne peut pas la remplir
   if (q.dataset.kind === 'bool') return q.querySelector('input[type=checkbox]')?.checked !== true;
   return isAnswered(q) === false;
 }
@@ -625,10 +633,90 @@ export function resolveFormTitle(options, form) {
   return options?.formTitle || nativeTitle || I18n.t('form.respond.untitledForm');
 }
 
+// ───────────────────────── Préremplissage des questions FormPlus ─────────────────────────
+// Les options d'une question à choix, lues dans le DOM (menu, boutons radio ou cases) : sert aux choix « depuis une table »,
+// dont les libellés ne sont connus qu'une fois la table lue. [{ value, label }], sans la valeur « Autre… » ni l'option vide.
+function domChoiceOptions(el) {
+  const out = [];
+  el.querySelectorAll('option').forEach(o => { if (o.value !== '' && o.value !== OTHER_SENTINEL) out.push({ value: o.value, label: o.dataset.label ?? o.textContent }); });
+  el.querySelectorAll('input[type=radio], input[type=checkbox]').forEach(i => {
+    if (i.value !== OTHER_SENTINEL) out.push({ value: i.value, label: i.dataset.label ?? i.closest('label')?.textContent.trim() ?? i.value });
+  });
+  return out;
+}
+// Choisit l'option `value` d'une question à choix unique (menu ou boutons radio) ; faux si elle n'existe pas.
+function setSingleChoice(el, value) {
+  const sel = el.tagName === 'SELECT' ? el : el.querySelector('select');
+  if (sel) {
+    if (![...sel.options].some(o => o.value === value)) return false;
+    sel.value = value; return true;
+  }
+  const radio = [...el.querySelectorAll('input[type=radio]')].find(r => r.value === value);
+  if (!radio) return false;
+  radio.checked = true; return true;
+}
+
+// Pose sur le DOM les valeurs de départ (prefill.js, questionPrefill) des questions FormPlus ouvertes au préremplissage.
+// Uniquement par les propriétés `value`/`checked` et `textContent` : une valeur de l'adresse ne devient jamais du HTML.
+// Renvoie le nombre de questions remplies (chacune reçoit data-prefilled="1").
+export function applyExtraPrefill(card, extraQuestions, params) {
+  let applied = 0;
+  const fire = (el, types = ['input', 'change']) => types.forEach(t => el.dispatchEvent(new Event(t, { bubbles: true })));
+  for (const q of extraQuestions) {
+    const pf = questionPrefill(q, params);
+    if (!pf) continue;
+    const wrap = card.querySelector(`[data-extra="${q.id}"]`);
+    const el = $(`eq-${q.id}`);
+    if (!wrap || !el) continue;
+    let done = false;
+    switch (q.kind) {
+      case 'text': case 'longtext': case 'number': case 'scale': case 'date': case 'datetime':
+        el.value = pf.text ?? pf.number ?? pf.date ?? pf.datetime;
+        fire(el); done = true; break;
+      case 'bool':
+        el.checked = pf.bool === true; done = pf.bool === true; if (done) fire(el); break;
+      case 'select': case 'timeslot': {
+        if (pf.other != null) {
+          done = setSingleChoice(el, OTHER_SENTINEL);
+          const other = $(`eq-${q.id}-other`);
+          if (done && other) other.value = pf.other;
+          else done = false;
+        } else done = setSingleChoice(el, pf.value);
+        if (done) fire(el, ['change']);
+        break;
+      }
+      case 'choice': {
+        const hit = matchOption(pf.labels[0], domChoiceOptions(el));
+        done = !!hit && setSingleChoice(el, hit.value);
+        if (done) fire(el, ['change']);
+        break;
+      }
+      case 'multiselect': case 'reflist': {
+        let wanted;
+        if (q.kind === 'multiselect') wanted = pf.values || [];
+        else { const opts = domChoiceOptions(el); wanted = pf.labels.map(l => matchOption(l, opts)).filter(Boolean).map(h => h.value); }
+        const boxes = [...el.querySelectorAll('input[type=checkbox]')];
+        boxes.forEach(b => { if (wanted.includes(b.value)) { b.checked = true; done = true; } });
+        if (pf.other != null) {
+          const sentinel = boxes.find(b => b.value === OTHER_SENTINEL), other = $(`eq-${q.id}-other`);
+          if (sentinel && other) { sentinel.checked = true; other.value = pf.other; done = true; }
+        }
+        if (done) fire(el, ['change']);
+        break;
+      }
+      default: break;
+    }
+    if (done) { wrap.dataset.prefilled = '1'; applied += 1; }
+  }
+  return applied;
+}
+
 // `fragmentLink` : le lien du formulaire porté par l'adresse (#form=, diag.js). Paramètre seulement pour
 // que la suite de tests puisse rejouer un visiteur sans changer l'adresse de la page ; tous les appelants
 // de l'application l'omettent.
-export async function renderFill({ fragmentLink = fragmentFormLink } = {}) {
+// `prefillParams` : les valeurs de départ portées par l'adresse (prefill.js : la requête ET le fragment). Paramètre pour la
+// même raison que `fragmentLink` ; l'application l'omet et lit l'adresse de la page.
+export async function renderFill({ fragmentLink = fragmentFormLink, prefillParams = readPrefillParams(location.search, location.hash) } = {}) {
   show('fill');
   const card = $('fill-card');
   card.classList.remove('respond-card-shell');
@@ -706,7 +794,6 @@ export async function renderFill({ fragmentLink = fragmentFormLink } = {}) {
   // lui (optionsFromLink), s'il en est l'aperçu sans lien, ou si c'est celui de ce widget (même lien).
   const extraQuestions = (preview || optionsFromLink || state.options?.formLink === formLink) ? migrateLegacy(state.options) : [];
 
-  const prefillParams = new URLSearchParams(location.search);
   const nativeRows = layoutOrder(form).map(id => renderNativeField(id, form.formFieldsById[id], prefillParams)).join('');
   // Pages (type "page", voir kinds.js) : chaque marqueur ouvre une nouvelle page ; tout ce qui le
   // précède (y compris sans aucun marqueur, le cas de loin le plus courant) forme la première,
@@ -879,6 +966,18 @@ export async function renderFill({ fragmentLink = fragmentFormLink } = {}) {
     });
   });
 
+  // Valeurs de départ portées par l'adresse, sur les questions FormPlus qui les acceptent (les champs natifs l'ont déjà reçue
+  // à leur rendu). Après le chargement des choix « depuis une table » et le câblage de chaque type (le curseur, « Autre… »),
+  // avant les conditions : celles-ci se calculent alors d'emblée sur ce que la personne va voir.
+  applyExtraPrefill(card, extraQuestions, prefillParams);
+  if (card.querySelector('.q[data-prefilled="1"]:not([hidden])')) {
+    const note = document.createElement('p');
+    note.className = 'muted pv-prefill-note';
+    note.setAttribute('role', 'note');
+    note.textContent = I18n.t('form.respond.prefillNote');
+    card.querySelector('#f').before(note);
+  }
+
   // Carte interactive : seule fonctionnalité du widget à dépendre d'une bibliothèque externe
   // (Leaflet), donc seule à être chargée depuis un CDN, et seulement si mapFeatureEnabled() et au
   // moins une question "map" existent (jamais de requête réseau pour rien, jamais sur la version
@@ -968,6 +1067,9 @@ export async function onSubmit(ev, form, link, extraQuestions) {
     const el = formEl.querySelector(`[data-extra="${q.id}"]`);
     if (!el) continue;
     const visible = !el.classList.contains('cond-hidden');
+    // `enforce` : « obligatoire » ne s'applique qu'à une question que le répondant peut voir et remplir. Une question masquée
+    // par le lien (q.urlHidden) reste envoyée avec la valeur du lien (`visible`), mais ne bloque jamais l'envoi.
+    const enforce = visible && !el.hidden;
     if (q.kind === 'attachments') {
       // Pas de valeur directe à poser dans fieldsByTable : le fichier part vers /attachments à
       // l'envoi (comme pour un champ natif Attachments), la colonne n'est renseignée qu'ensuite
@@ -1005,12 +1107,12 @@ export async function onSubmit(ev, form, link, extraQuestions) {
       }
       empty = checked.length === 0;
       if (!empty) value = ['L', ...checked];
-      missingRequired = q.required && empty && visible;
+      missingRequired = q.required && empty && enforce;
     } else if (q.kind === 'reflist') {
       const checked = [...el.querySelectorAll('input:checked')].map(i => Number(i.value));
       empty = checked.length === 0;
       if (!empty) value = ['L', ...checked];
-      missingRequired = q.required && empty && visible;
+      missingRequired = q.required && empty && enforce;
     } else if (q.kind === 'ranking') {
       // L'ordre vient directement de l'ordre des <li> dans le DOM (réordonné par les boutons
       // monter/descendre, voir renderFill) : jamais d'état séparé à garder synchronisé. Un
@@ -1019,7 +1121,7 @@ export async function onSubmit(ev, form, link, extraQuestions) {
       const items = [...el.querySelectorAll('.pv-ranking-item')].map(li => li.dataset.value);
       empty = items.length === 0;
       if (!empty) value = items.join(', ');
-      missingRequired = q.required && empty && visible;
+      missingRequired = q.required && empty && enforce;
     } else if (q.kind === 'bool') {
       // Stockage : un bouton oui/non n'est jamais "vide" (une case décochée est une réponse
       // valide, empty reste false). Validation : DOIT pouvoir être rendu obligatoire (ex.
@@ -1027,7 +1129,7 @@ export async function onSubmit(ev, form, link, extraQuestions) {
       // effet ici, comme pour les champs natifs Oui/non (voir la boucle native plus haut).
       value = $(`eq-${q.id}`).checked;
       empty = false;
-      missingRequired = q.required && visible && value !== true;
+      missingRequired = q.required && enforce && value !== true;
     } else if (SINGLE_CHOICE_KINDS.has(q.kind) || q.kind === 'timeslot') {
       // Menu déroulant ou radios selon q.displayMode (select/choice), ou pastilles toujours
       // (timeslot, jamais de q.allowOther pour ce type) : même lecture dans les deux cas
@@ -1036,7 +1138,7 @@ export async function onSubmit(ev, form, link, extraQuestions) {
       if (q.allowOther && raw === OTHER_SENTINEL) raw = ($(`eq-${q.id}-other`)?.value || '').trim();
       empty = raw === '' || raw == null;
       if (!empty) value = q.kind === 'choice' ? Number(raw) : raw;
-      missingRequired = q.required && empty && visible;
+      missingRequired = q.required && empty && enforce;
     } else {
       const raw = $(`eq-${q.id}`).value;
       // trim() uniquement pour juger si le champ est vide (cf. la même règle sur les champs
@@ -1048,7 +1150,7 @@ export async function onSubmit(ev, form, link, extraQuestions) {
       // heure reste une chaîne ISO que l'API REST sait déjà interpréter (voir renderNativeField/
       // onSubmit natif).
       if (!empty) value = (q.kind === 'number' || q.kind === 'scale') ? Number(raw) : raw;
-      missingRequired = q.required && empty && visible;
+      missingRequired = q.required && empty && enforce;
     }
     el.classList.toggle('invalid', missingRequired);
     if (missingRequired) valid = false;

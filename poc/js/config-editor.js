@@ -22,6 +22,8 @@ import { startPublishGuide, startAttachGuide, resumePublishGuide, forgetPublishG
 import { renderFill, layoutOrder, renderNativeField } from './respond.js';
 import { blobToResizedDataUrl, imageBlockHtml, IMAGE_WIDTH_PRESETS, IMAGE_DEFAULT_WIDTH, LOGO_IMAGE_OPTIONS, safeImageDataUrl } from './image-block.js';
 import { findModel, pick, modelColumns, buildQuestions, answerCount } from './templates.js';
+import { PREFILLABLE_KINDS, isNativePrefillable, uniqueParamName, sanitizeParamName } from './prefill.js';
+import { takenParamNames, setKnownNativeParams, markNativeParam, loadPrefillBuilder, refreshPrefillBuilder } from './prefill-builder.js';
 
 // ───────────────────────── Configuration (concepteur) ─────────────────────────
 // Exactement 2 façons de commencer, jamais plus :
@@ -112,6 +114,7 @@ export async function saveConfig(publicUrl, widgetPage) {
       } catch (e) { console.warn('[FormPlus] enregistrement refusé', e); }
     }
     state.options = saved;
+    try { refreshPrefillBuilder(); } catch (e) { /* le générateur de lien n'est qu'un confort : jamais une raison de refuser un enregistrement */ }
     return persisted;
   };
   saveChain = saveChain.then(run, run);
@@ -717,6 +720,8 @@ export function showEditorTab(tab) {
   // Le logo est un éditeur d'image, monté par fillAppearanceFields : les chemins qui ouvrent l'éditeur sans la remplir
   // (lien collé après coup, « Construire d'abord ») le laissaient vide. Monté ici, à la première visite de Paramètres.
   if (tab === 'settings' && !$('opt-logo-host').firstChild) mountLogoEditor(state.options);
+  // Générateur de lien prérempli (prefill-builder.js) : relit les champs natifs ouverts au préremplissage à chaque visite.
+  if (tab === 'settings') loadPrefillBuilder();
 }
 $('editor').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-etab]');
@@ -1194,6 +1199,10 @@ function wireKindSelector(body, kind, displayMode) {
     body.querySelector('.qf-capture-option').classList.toggle('hidden', k !== 'attachments');
     body.querySelector('.qf-signature-hint').classList.toggle('hidden', k !== 'signature');
     body.querySelector('.qf-map-hint').classList.toggle('hidden', k !== 'map');
+    // Préremplissage par le lien : seulement pour les types qui ont une valeur simple à écrire dans une adresse (prefill.js).
+    const urlOk = PREFILLABLE_KINDS.has(k);
+    body.querySelector('.qf-url-option')?.classList.toggle('hidden', !urlOk);
+    body.querySelector('.qf-url-fields')?.classList.toggle('hidden', !urlOk || !body.querySelector('.qf-accept-url')?.checked);
     body.querySelector('.qf-required-row').classList.toggle('hidden', layout);
     body.querySelector('.qf-desc-label-short').classList.toggle('hidden', k === 'info');
     body.querySelector('.qf-desc').classList.toggle('hidden', k === 'info');
@@ -1424,6 +1433,24 @@ function wireCardFooter(id, body, q, combos, isNew) {
 // Référence cachée créée et gérée par ensureChoiceField). Le corps de chaque bloc (sélecteur de
 // type, comboboxes, éditeur de condition, pied de carte) est délégué aux fonctions ci-dessus :
 // cette fonction ne garde que la construction du HTML et l'orchestration des `await`.
+// Case « Peut être prérempli par le lien » d'une question (voir prefill.js) : la cocher propose un nom de paramètre tiré du
+// libellé (sans accents, en minuscules, jamais un nom déjà pris ni un paramètre de l'hôte), et enregistre tout de suite une
+// question qui existe déjà ; une toute nouvelle question s'enregistre, comme pour ses autres réglages, en quittant la carte.
+function wireUrlOption(body, id) {
+  const accept = body.querySelector('.qf-accept-url');
+  const fields = body.querySelector('.qf-url-fields');
+  const param = body.querySelector('.qf-url-param');
+  if (!accept || !fields || !param) return;
+  const own = id === '__new__' ? null : id;
+  accept.addEventListener('change', () => {
+    fields.classList.toggle('hidden', !accept.checked);
+    if (accept.checked && !param.value.trim()) param.value = uniqueParamName(body.querySelector('.qf-label').value, takenParamNames(own));
+    if (own) body._autoSave?.();
+  });
+  // Un nom saisi à la main est nettoyé (lettres, chiffres, « _ ») et rendu unique à la sortie du champ.
+  param.addEventListener('change', () => { param.value = uniqueParamName(param.value, takenParamNames(own)); });
+}
+
 export async function renderCardBody(id, body) {
   const isNew = id === '__new__';
   // `let`, pas `const` : autoSave (plus bas) réaffecte cette variable une fois la question créée,
@@ -1533,6 +1560,19 @@ export async function renderCardBody(id, body) {
       <textarea id="qf-reserved-${id}" class="qf-reserved-emails" rows="3" placeholder="${esc(I18n.t('form.editor.reservedPlaceholder'))}">${esc((q?.reservedTo || []).join('\n'))}</textarea>
       <p class="muted qf-reserved-hint">${I18n.t('form.editor.reservedHint')}</p>
     </div>` : ''}
+    <label class="qf-url-option checkbox-row hidden">
+      <input type="checkbox" class="qf-accept-url" ${q?.acceptFromUrl ? 'checked' : ''}>
+      <span>${I18n.t('form.editor.acceptUrlOption')}</span>
+    </label>
+    <div class="qf-url-fields ${q?.acceptFromUrl ? '' : 'hidden'}">
+      <label for="qf-url-param-${id}" class="qf-field-label">${I18n.t('form.editor.urlParamLabel')}</label>
+      <input id="qf-url-param-${id}" class="qf-url-param" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="${esc(I18n.t('form.editor.urlParamPlaceholder'))}" value="${esc(q?.urlParam || '')}">
+      <label class="qf-url-hidden-row checkbox-row">
+        <input type="checkbox" class="qf-url-hidden" ${q?.urlHidden ? 'checked' : ''}>
+        <span>${I18n.t('form.editor.urlHiddenOption')}</span>
+      </label>
+      <p class="muted qf-url-hint">${I18n.t('form.editor.urlParamHint')}</p>
+    </div>
     <p class="qf-msg muted"></p>
     <div class="qcard-footer">
       <div class="qcard-footer-left">
@@ -1550,6 +1590,7 @@ export async function renderCardBody(id, body) {
   });
 
   wireKindSelector(body, kind, displayMode);
+  wireUrlOption(body, id);
 
   body.querySelectorAll('[data-reveal]').forEach(b => b.addEventListener('click', () => {
     const sel = b.dataset.reveal === 'table' ? '.qf-table-override' : b.dataset.reveal === 'reserved' ? '.qf-reserved' : '.qf-condition';
@@ -1633,6 +1674,18 @@ export async function saveQuestionFromCard(id, body, existing, combos, { rerende
     }
 
     q.required = body.querySelector('.qf-required').checked;
+    // Préremplissage par le lien (prefill.js) : lu seulement si la carte porte la case (une carte construite à la main par
+    // les tests garde le réglage déjà enregistré, comme reservedTo plus haut). Un nom déjà enregistré qui ne change que de
+    // casse reste tel quel : les liens déjà diffusés continuent de s'y retrouver.
+    const acceptBox = body.querySelector('.qf-accept-url');
+    if (PREFILLABLE_KINDS.has(kind) && (acceptBox ? acceptBox.checked : existing?.acceptFromUrl)) {
+      const typed = acceptBox ? body.querySelector('.qf-url-param').value.trim() : (existing?.urlParam || '');
+      q.acceptFromUrl = true;
+      q.urlParam = existing?.urlParam && typed.toLowerCase() === existing.urlParam.toLowerCase()
+        ? existing.urlParam
+        : uniqueParamName(typed || label, takenParamNames(existing?.id));
+      if (acceptBox ? body.querySelector('.qf-url-hidden').checked : existing?.urlHidden) q.urlHidden = true;
+    }
     if (SINGLE_CHOICE_KINDS.has(kind)) q.displayMode = body.querySelector('.qf-display-btn.active')?.dataset.display || 'dropdown';
     if (kind === 'select' || kind === 'multiselect') q.allowOther = body.querySelector('.qf-allow-other').checked;
     if (kind === 'attachments') q.allowCapture = body.querySelector('.qf-allow-capture').checked;
@@ -1739,20 +1792,52 @@ const NATIVE_PREVIEW_PARAMS = new URLSearchParams(); // pas de préremplissage :
 
 function nativeFieldCardHtml(fieldId, fl) {
   const kind = nativeFieldKind(fl);
+  // Case « Peut être prérempli par le lien » : l'option Grist « Accepter la valeur depuis l'URL » (formAcceptFromUrl) de ce
+  // champ, posée sur la copie de FormPlus comme formIsHidden (voir setNativeAcceptFromUrl). Pas pour les pièces jointes.
+  const acceptable = isNativePrefillable(fl);
+  const acceptBox = acceptable
+    ? `<label class="checkbox-row qf-native-accept" title="${esc(I18n.t('form.editor.nativeAcceptUrlTitle', { name: fl.colId }))}"><input type="checkbox" data-native-accept="${fieldId}" data-native-col="${esc(fl.colId)}" ${(fl.options || {}).formAcceptFromUrl ? 'checked' : ''}><span>${I18n.t('form.editor.acceptUrlOption')}</span> <code>${esc(fl.colId)}</code></label>`
+    : '';
   return `<div class="qcard qcard-native" data-native-id="${fieldId}">
     <div class="qcard-toolbar">
       <span class="qcard-native-tag">${ICONS.lock}<span>${I18n.t('form.editor.nativeFieldTag')}</span></span>
     </div>
     <div class="qcard-body">
       ${renderNativeField(fieldId, fl, NATIVE_PREVIEW_PARAMS)}
-      ${kind ? `<div class="qcard-footer">
-        <div class="qcard-footer-left"></div>
+      ${kind || acceptable ? `<div class="qcard-footer">
+        <div class="qcard-footer-left">${acceptBox}</div>
         <div class="qcard-footer-right">
-          <button type="button" class="qf-link" data-native-customize="${fieldId}">${ICONS.settings}<span>${I18n.t('form.editor.customizeNativeFieldBtn')}</span></button>
+          ${kind ? `<button type="button" class="qf-link" data-native-customize="${fieldId}">${ICONS.settings}<span>${I18n.t('form.editor.customizeNativeFieldBtn')}</span></button>` : ''}
         </div>
       </div>` : ''}
     </div>
   </div>`;
+}
+
+// Écrit des options dans le champ natif `fieldId` de LA COPIE que FormPlus gère (jamais le formulaire d'origine du
+// concepteur) : même geste que le masquage d'un champ personnalisé (customizeNativeField). Faux si le champ n'existe plus.
+async function patchNativeFieldOptions(fieldId, patch) {
+  const sectionFields = await fetchMeta('_grist_Views_section_field');
+  const i = sectionFields.id.findIndex((rowId, k) => sectionFields.parentId[k] === state.currentFormSection.id && String(rowId) === String(fieldId));
+  if (i < 0) return false;
+  let existingOpts = {};
+  try { existingOpts = JSON.parse(sectionFields.widgetOptions[i] || '{}') || {}; } catch (e) { /* ignore */ }
+  const next = { ...existingOpts, ...patch };
+  for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
+  await grist.docApi.applyUserActions([['UpdateRecord', '_grist_Views_section_field', sectionFields.id[i], { widgetOptions: JSON.stringify(next) }]]);
+  return true;
+}
+
+// Coche/décoche « Peut être prérempli par le lien » sur un champ natif. Remet la case dans son état d'avant si Grist refuse.
+export async function setNativeAcceptFromUrl(fieldId, on, box) {
+  try {
+    const found = await patchNativeFieldOptions(fieldId, { formAcceptFromUrl: on ? true : undefined });
+    if (!found) throw new Error('champ introuvable');
+    if (box?.dataset.nativeCol) markNativeParam(box.dataset.nativeCol, on);
+  } catch (e) {
+    if (box) box.checked = !on;
+    $('import-msg').innerHTML = `<span class="err">${I18n.t('form.editor.nativeAcceptUrlFailed', { message: esc(e.message) })}</span>`;
+  }
 }
 
 // Asynchrone et volontairement posé APRÈS le rendu synchrone des questions (renderQuestionList) :
@@ -1763,6 +1848,7 @@ async function renderNativeFieldCards(list) {
   let rows = '';
   try {
     const form = await fetchNativeForm(state.currentLink.vsId, state.currentLink);
+    setKnownNativeParams(Object.values(form.formFieldsById || {}).filter(fl => fl && (fl.options || {}).formAcceptFromUrl && isNativePrefillable(fl)).map(fl => fl.colId));
     rows = layoutOrder(form)
       .map(id => [id, form.formFieldsById[id]])
       .filter(([, fl]) => fl && !(fl.options || {}).formIsHidden)
@@ -1778,6 +1864,9 @@ async function renderNativeFieldCards(list) {
   list.insertAdjacentHTML('afterbegin', rows);
   list.querySelectorAll('[data-native-customize]').forEach(btn => {
     btn.addEventListener('click', () => customizeNativeField(btn.dataset.nativeCustomize));
+  });
+  list.querySelectorAll('[data-native-accept]').forEach(box => {
+    box.addEventListener('change', () => setNativeAcceptFromUrl(box.dataset.nativeAccept, box.checked, box));
   });
 }
 
@@ -1800,6 +1889,9 @@ export async function customizeNativeField(fieldId) {
     // importedFrom (id du champ natif) permet à « Réinitialiser » de retrouver précisément et de
     // démasquer le bon champ, sans toucher aux champs masqués manuellement dans Grist.
     const q = { id: uid(), label: fl.question, description: fl.description || '', required: !!o.formRequired, condition: null, importedFrom: fieldId };
+    // Le champ natif d'origine se préremplissait par le lien (« Accepter la valeur depuis l'URL ») : la question qui le remplace
+    // garde le même nom de paramètre, pour que les liens déjà diffusés continuent de fonctionner.
+    if (o.formAcceptFromUrl && PREFILLABLE_KINDS.has(kind)) { q.acceptFromUrl = true; q.urlParam = fl.colId; }
     if (kind === 'choice' || kind === 'select') q.displayMode = o.formSelectFormat === 'radio' ? 'radio' : 'dropdown';
     if (TABLE_SOURCED_KINDS.has(kind)) {
       const colIdx = cols.colId.findIndex((c, i) => c === fl.colId && cols.parentId[i] === mainTableRef);

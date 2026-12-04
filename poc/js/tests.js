@@ -8,13 +8,18 @@ import { paintAmbiance } from '../../kit/js/ambiance-pose.js';
 import { hostContract } from '../../kit/js/host.js';
 import { STRINGS } from './strings.js';
 import { KINDS, LAYOUT_KINDS, TABLE_SOURCED_KINDS, FIXED_LIST_KINDS, mapFeatureEnabled, LEAFLET_CDN_URL, LEAFLET_CDN_CSS, LEAFLET_CDN_JS_INTEGRITY, LEAFLET_CDN_CSS_INTEGRITY } from './kinds.js';
-import { singleValueOf, isAnswered, renderExtraQuestion, renderNativeField, onSubmit, testSkipsRequired, conditionMet, reservationOk, splitIntoPages, wirePages, wireConditions, resolveFormTitle, hasPendingFillAnswers, renderFill, successActions } from './respond.js';
+import { applyExtraPrefill, singleValueOf, isAnswered, renderExtraQuestion, renderNativeField, onSubmit, testSkipsRequired, conditionMet, reservationOk, splitIntoPages, wirePages, wireConditions, resolveFormTitle, hasPendingFillAnswers, renderFill, successActions } from './respond.js';
 import {
   questionSummary, conditionSourceCandidates, renderCardBody, saveQuestionFromCard,
   customizeNativeField, resetQuestions, createEmptyForm, populateFormPicker, generate, saveConfig,
   renderQuestionList, showEditorTab, showConfig, loadResponsesSummary, setScratchMode, showStartView,
-  refreshLinkBanner, showModelPanel, showStartNotice, fillAppearanceFields,
+  refreshLinkBanner, showModelPanel, showStartNotice, fillAppearanceFields, setNativeAcceptFromUrl,
 } from './config-editor.js';
+import {
+  readPrefillParams, paramValues, coerceText, coerceNumber, coerceBool, coerceDate, coerceDateTime, matchOption, nativePrefill, questionPrefill,
+  sanitizeParamName, uniqueParamName, buildPrefilledUrl, PREFILLABLE_KINDS,
+} from './prefill.js';
+import { descriptorOfQuestion, descriptorOfNative, takenParamNames, setKnownNativeParams, loadPrefillBuilder } from './prefill-builder.js';
 import {
   ensureTableGate, ensureFreeColumn, FORMS_TABLE,
   ensureFormulairesTable, ensureRespondentDefinitionField, saveFormDefinition, resolveMyDefinition, fetchManagedVsIds,
@@ -5133,6 +5138,426 @@ export async function runTests() {
     window.grist = doc.grist;
     assertEqual('repli', await ensureFreeColumn('Reponses', '!!!', 'text'), 'Field');
     assertEqual('repli avec suite', await ensureFreeColumn('Reponses', '2024 total', 'text'), 'Field_2024_total');
+  });
+
+
+  // ───────────────────────── Préremplir par l'adresse (prefill.js) ─────────────────────────
+  await group('prefill : lecture des paramètres (requête + fragment), valeurs vides ignorées, paramètres de l’hôte jamais pris pour des réponses', () => {
+    const p = readPrefillParams('?Ville=Lyon&x=1', '#form=https%3A%2F%2Fg.example%2Fforms%2FK%2F5&Ville=Paris&Age=42');
+    assertEqual('le fragment l’emporte sur la requête', p.getAll('Ville'), ['Paris']);
+    assertEqual('la requête seule suffit', readPrefillParams('?a=b', '').get('a'), 'b');
+    assert('le paramètre « form » du fragment (le lien) n’est jamais une valeur', !p.has('form'));
+    assertEqual('liste de choix : le nom répété donne toutes les valeurs', readPrefillParams('', '#form=x&C=a&C=b').getAll('C'), ['a', 'b']);
+    assertEqual('nom retrouvé sans tenir compte de la casse', paramValues(p, 'ville'), ['Paris']);
+    assertEqual('valeur vide : aucune valeur', paramValues(readPrefillParams('?Nom=', ''), 'Nom'), []);
+    assertEqual('paramètre absent : aucune valeur', paramValues(p, 'Autre'), []);
+    for (const reserved of ['gfs', 'language', 'access', 'readonly', 'copie', 'form']) {
+      assertEqual(`« ${reserved} » est réservé à l’hôte : jamais une réponse`, paramValues(new URLSearchParams(`${reserved}=x`), reserved), []);
+    }
+    assertEqual('une valeur est plafonnée', paramValues(new URLSearchParams(`a=${'x'.repeat(9000)}`), 'a')[0].length, 5000);
+    assertEqual('l’adresse encodée est décodée une fois (%20, +)', readPrefillParams('', '#form=x&N=Jean%20Dupont&M=a+b').getAll('N').concat(readPrefillParams('', '#form=x&M=a+b').getAll('M')), ['Jean Dupont', 'a b']);
+  });
+
+  await group('prefill : validation des valeurs par type, une valeur invalide ne remplit rien', () => {
+    assertEqual('texte : retours à la ligne aplatis, caractères de contrôle retirés', coerceText('a\nb\u0007c'), 'a bc');
+    assertEqual('texte long : les retours à la ligne restent', coerceText('a\r\nb', { multiline: true }), 'a\nb');
+    assertEqual('texte : coupé à la longueur permise', coerceText('abcdef', { maxLength: 3 }), 'abc');
+    assertEqual('texte vide ou d’espaces : rien', [coerceText('   '), coerceText('')], [null, null]);
+    assertEqual('nombre : entier, décimal, virgule française, signe', ['12', '-3,5', '7.25', '+4'].map(v => coerceNumber(v)), ['12', '-3.5', '7.25', '4']);
+    assertEqual('nombre : texte, exposant, espaces de milliers refusés', ['abc', '1e5', '1 000', '', '1,2,3', 'NaN'].map(v => coerceNumber(v)), [null, null, null, null, null, null]);
+    assertEqual('entier : un décimal est refusé', [coerceNumber('3', { integer: true }), coerceNumber('3.5', { integer: true })], ['3', null]);
+    assertEqual('oui/non : les formes courantes', ['true', 'OUI', '1', 'Yes', 'on'].map(coerceBool), [true, true, true, true, true]);
+    assertEqual('oui/non : le non, l’inconnu', [coerceBool('false'), coerceBool('Non'), coerceBool('0'), coerceBool('peut-être')], [false, false, false, null]);
+    assertEqual('date : AAAA-MM-JJ valide', coerceDate('2026-12-04'), '2026-12-04');
+    assertEqual('date : jour inexistant, autre forme, texte refusés', ['2026-02-30', '04/12/2026', '2026-1-4', 'demain'].map(coerceDate), [null, null, null, null]);
+    assertEqual('date et heure : forme du champ, avec T ou espace, secondes ignorées', ['2026-12-04T09:30', '2026-12-04 09:30', '2026-12-04T09:30:15'].map(coerceDateTime), ['2026-12-04T09:30', '2026-12-04T09:30', '2026-12-04T09:30']);
+    assertEqual('date et heure : heure impossible, fuseau refusés', ['2026-12-04T25:00', '2026-12-04T09:61', '2026-12-04T09:30Z', '2026-12-04'].map(coerceDateTime), [null, null, null, null]);
+    const opts = [{ value: '5', label: 'Rhône' }, { value: '7', label: 'Ain' }];
+    assertEqual('choix : le libellé exact', matchOption('Rhône', opts)?.value, '5');
+    assertEqual('choix : sans tenir compte de la casse ni des espaces de bord', matchOption('  rhône ', opts)?.value, '5');
+    assertEqual('choix : à défaut, le numéro de ligne d’une référence', matchOption('7', opts)?.value, '7');
+    assertEqual('choix : le libellé prime sur le numéro', matchOption('7', [{ value: '1', label: '7' }, { value: '7', label: 'Ain' }])?.value, '1');
+    assertEqual('choix : une valeur qui ne correspond à rien ne crée jamais d’option', matchOption('Nord', opts), null);
+  });
+
+  await group('prefill : champs natifs, seulement ceux qui acceptent la valeur, valeur propre à chaque type', () => {
+    const P = (q) => new URLSearchParams(q);
+    const mk = (type, o = {}, extra = {}) => ({ colId: 'Col', question: 'Q', type, options: { formAcceptFromUrl: true, ...o }, ...extra });
+    assertEqual('option fermée : jamais prérempli', nativePrefill(mk('Text', { formAcceptFromUrl: false }), P('Col=x')), null);
+    assertEqual('texte', nativePrefill(mk('Text'), P('Col=Jean')), 'Jean');
+    assertEqual('texte : longueur maximale du champ respectée', nativePrefill(mk('Text', { formTextMaximumLength: 4 }), P('Col=Jean-Pierre')), 'Jean');
+    assertEqual('entier', nativePrefill(mk('Int'), P('Col=42')), '42');
+    assertEqual('entier invalide', nativePrefill(mk('Int'), P('Col=4.2')), null);
+    assertEqual('nombre décimal', nativePrefill(mk('Numeric'), P('Col=4,2')), '4.2');
+    assertEqual('oui/non', nativePrefill(mk('Bool'), P('Col=oui')), true);
+    assertEqual('date', nativePrefill(mk('Date'), P('Col=2026-01-31')), '2026-01-31');
+    assertEqual('date et heure', nativePrefill(mk('DateTime'), P('Col=2026-01-31T10:00')), '2026-01-31T10:00');
+    assertEqual('choix : valeur existante', nativePrefill(mk('Choice', { choices: ['A', 'B'] }), P('Col=B')), 'B');
+    assertEqual('choix : valeur inconnue ignorée', nativePrefill(mk('Choice', { choices: ['A', 'B'] }), P('Col=Z')), null);
+    assertEqual('liste de choix : paramètre répété, inconnues ignorées, sans doublon', nativePrefill(mk('ChoiceList', { choices: ['A', 'B', 'C'] }), P('Col=A&Col=C&Col=Z&Col=A')), ['A', 'C']);
+    const refs = { refValues: [[3, 'Lyon'], [9, 'Paris']] };
+    assertEqual('référence : par le libellé affiché (comme Grist)', nativePrefill(mk('Ref', {}, refs), P('Col=Paris')), '9');
+    assertEqual('référence : à défaut par le numéro de ligne (ancien comportement de Form+)', nativePrefill(mk('Ref', {}, refs), P('Col=3')), '3');
+    assertEqual('liste de références : par les libellés', nativePrefill(mk('RefList', {}, refs), P('Col=Lyon&Col=Paris')), ['3', '9']);
+    assertEqual('pièces jointes : jamais', nativePrefill(mk('Attachments'), P('Col=x')), null);
+    assertEqual('paramètre de l’hôte : jamais, même si la colonne porte ce nom', nativePrefill({ ...mk('Text'), colId: 'language' }, P('language=fr')), null);
+  });
+
+  await group('renderNativeField : valeur de départ posée par attributs échappés, jamais en HTML', () => {
+    const evil = '"><img src=x onerror=alert(1)>';
+    const render = (fl, params) => { const host = document.createElement('div'); host.innerHTML = renderNativeField(1, fl, new URLSearchParams(params)); return host; };
+    let host = render({ colId: 'Nom', question: 'Nom', type: 'Text', options: { formAcceptFromUrl: true } }, { Nom: evil });
+    assertEqual('aucune balise injectée par la valeur', host.querySelectorAll('img').length, 0);
+    assertEqual('la valeur arrive telle quelle dans le champ', host.querySelector('input').value, evil);
+    assertEqual('le champ est signalé comme prérempli', host.querySelector('.q').dataset.prefilled, '1');
+    host = render({ colId: 'Nom', question: 'Nom', type: 'Text', options: { formAcceptFromUrl: true, formTextFormat: 'multiline' } }, { Nom: '</textarea><img src=x>' });
+    assertEqual('texte long : aucune balise injectée non plus', host.querySelectorAll('img').length, 0);
+    assertEqual('texte long : la valeur est le contenu', host.querySelector('textarea').value, '</textarea><img src=x>');
+    host = render({ colId: 'Nom', question: 'Nom', type: 'Text', options: {} }, { Nom: 'Jean' });
+    assertEqual('option fermée : champ vide, non prérempli', [host.querySelector('input').value, host.querySelector('.q').dataset.prefilled], ['', undefined]);
+    host = render({ colId: 'Ok', question: 'Ok', type: 'Bool', options: { formAcceptFromUrl: true } }, { Ok: 'true' });
+    assertEqual('oui/non coché', host.querySelector('input').checked, true);
+    host = render({ colId: 'Ville', question: 'Ville', type: 'Choice', options: { formAcceptFromUrl: true, choices: ['Lyon', 'Paris'] } }, { Ville: 'Paris' });
+    assertEqual('menu : le choix est sélectionné', host.querySelector('select').value, 'Paris');
+    host = render({ colId: 'Ville', question: 'Ville', type: 'Choice', options: { formAcceptFromUrl: true, formSelectFormat: 'radio', choices: ['Lyon', 'Paris'] } }, { Ville: 'Lyon' });
+    assertEqual('boutons radio : le choix est coché', host.querySelector('input:checked')?.value, 'Lyon');
+    host = render({ colId: 'Villes', question: 'Villes', type: 'RefList', options: { formAcceptFromUrl: true }, refValues: [[3, 'Lyon'], [9, 'Paris'], [11, 'Nice']] }, new URLSearchParams('Villes=Lyon&Villes=Nice'));
+    assertEqual('liste de références : les cases voulues sont cochées', [...host.querySelectorAll('input:checked')].map(i => i.value), ['3', '11']);
+    host = render({ colId: 'Villes', question: 'Villes', type: 'ChoiceList', options: { formAcceptFromUrl: true, choices: ['a', 'b'] } }, 'Villes=b');
+    assertEqual('liste de choix : la case voulue est cochée', [...host.querySelectorAll('input:checked')].map(i => i.value), ['b']);
+    host = render({ colId: 'Age', question: 'Age', type: 'Int', options: { formAcceptFromUrl: true } }, { Age: 'beaucoup' });
+    assertEqual('nombre invalide : champ vide, non prérempli', [host.querySelector('input').value, host.querySelector('.q').dataset.prefilled], ['', undefined]);
+  });
+
+  await group('questionPrefill : une question FormPlus ne se préremplit que si elle y est ouverte, et selon son type', () => {
+    const P = (q) => new URLSearchParams(q);
+    const q = (kind, extra = {}) => ({ id: 'q1', kind, label: 'L', acceptFromUrl: true, urlParam: 'p', ...extra });
+    assertEqual('question non ouverte : jamais', questionPrefill({ ...q('text'), acceptFromUrl: false }, P('p=x')), null);
+    assertEqual('type sans valeur simple (pièces jointes) : jamais', questionPrefill(q('attachments'), P('p=x')), null);
+    assertEqual('texte', questionPrefill(q('text'), P('p=Jean')), { text: 'Jean' });
+    assertEqual('texte long', questionPrefill(q('longtext'), P('p=a%0Ab')), { text: 'a\nb' });
+    assertEqual('nombre', questionPrefill(q('number'), P('p=3,5')), { number: '3.5' });
+    assertEqual('échelle : dans les bornes', questionPrefill(q('scale', { scaleMin: 1, scaleMax: 5 }), P('p=4')), { number: '4' });
+    assertEqual('échelle : hors bornes refusée', questionPrefill(q('scale', { scaleMin: 1, scaleMax: 5 }), P('p=9')), null);
+    assertEqual('date', questionPrefill(q('date'), P('p=2026-05-01')), { date: '2026-05-01' });
+    assertEqual('date invalide', questionPrefill(q('date'), P('p=01/05/2026')), null);
+    assertEqual('oui/non', questionPrefill(q('bool'), P('p=non')), { bool: false });
+    assertEqual('choix fixe', questionPrefill(q('select', { choices: ['Un', 'Deux'] }), P('p=deux')), { value: 'Deux' });
+    assertEqual('choix fixe : inconnu, sans « Autre »', questionPrefill(q('select', { choices: ['Un'] }), P('p=Trois')), null);
+    assertEqual('choix fixe : inconnu, avec « Autre » -> le texte va dans « Autre »', questionPrefill(q('select', { choices: ['Un'], allowOther: true }), P('p=Trois')), { value: '', other: 'Trois' });
+    assertEqual('créneau', questionPrefill(q('timeslot', { choices: ['9h', '10h'] }), P('p=10h')), { value: '10h' });
+    assertEqual('choix multiples', questionPrefill(q('multiselect', { choices: ['a', 'b', 'c'] }), P('p=a&p=c&p=z')), { values: ['a', 'c'] });
+    assertEqual('choix multiples avec « Autre » : l’inconnu va dans « Autre »', questionPrefill(q('multiselect', { choices: ['a'], allowOther: true }), P('p=a&p=z')), { values: ['a'], other: 'z' });
+    assertEqual('choix depuis une table : libellés gardés pour plus tard', questionPrefill(q('choice'), P('p=Lyon&p=Paris')), { labels: ['Lyon'] });
+    assertEqual('liste de références : tous les libellés', questionPrefill(q('reflist'), P('p=Lyon&p=Paris')), { labels: ['Lyon', 'Paris'] });
+    assertEqual('nom retrouvé sans tenir compte de la casse', questionPrefill(q('text', { urlParam: 'Ville' }), P('ville=Nice')), { text: 'Nice' });
+    assertEqual('tous les types ouverts au préremplissage ont un cas', [...PREFILLABLE_KINDS].every(k => KINDS.some(x => x.id === k)), true);
+  });
+
+  await group('noms de paramètre : sans accent, unique, jamais un paramètre de l’hôte', () => {
+    assertEqual('libellé -> nom', sanitizeParamName('Ville de naissance (à Lyon ?)'), 'Ville_de_naissance_a_Lyon');
+    assertEqual('minuscules et unicité', uniqueParamName('Ville de naissance', ['ville_de_naissance']), 'ville_de_naissance_2');
+    assertEqual('suites 2, 3…', uniqueParamName('x', new Set(['x', 'x_2'])), 'x_3');
+    assertEqual('libellé sans lettre : nom de repli', uniqueParamName('???', []), 'question');
+    assertEqual('paramètre de l’hôte évité', uniqueParamName('language', []), 'language_2');
+    assertEqual('coupé à 40 caractères', uniqueParamName('a'.repeat(80), []).length, 40);
+  });
+
+  await group('buildPrefilledUrl : valeurs ajoutées au fragment de l’adresse à diffuser, encodées', () => {
+    const base = 'https://x.example/poc/widget.html#form=https%3A%2F%2Fg.example%2Fo%2Ft%2Fforms%2FK%2F5';
+    assertEqual('rien à ajouter : l’adresse telle quelle', buildPrefilledUrl(base, [['a', ''], ['', 'x']]), base);
+    const url = buildPrefilledUrl(base, [['nom', 'Jean Dupont'], ['ville', 'Saint-Étienne & Co'], ['choix', 'a'], ['choix', 'b']]);
+    assertEqual('ajouté après #form=, encodé', url, `${base}&nom=Jean%20Dupont&ville=Saint-%C3%89tienne%20%26%20Co&choix=a&choix=b`);
+    assertEqual('et relu à l’identique par le répondant', [readPrefillParams('', new URL(url).hash).get('nom'), readPrefillParams('', new URL(url).hash).get('ville'), readPrefillParams('', new URL(url).hash).getAll('choix')], ['Jean Dupont', 'Saint-Étienne & Co', ['a', 'b']]);
+    assertEqual('l’adresse du formulaire reste lue par le répondant', new URLSearchParams(new URL(url).hash.slice(1)).get('form'), 'https://g.example/o/t/forms/K/5');
+    assertEqual('sans adresse à diffuser : rien', buildPrefilledUrl('', [['a', 'b']]), '');
+    assertEqual('adresse sans fragment : on en ouvre un', buildPrefilledUrl('https://x/p', [['a', 'b']]), 'https://x/p#a=b');
+  });
+
+  await group('applyExtraPrefill : chaque type de question FormPlus reçoit sa valeur par le DOM, les choix « depuis une table » après leur chargement', () => {
+    const qs = [
+      { id: 'a1', kind: 'text', label: 'Prénom', acceptFromUrl: true, urlParam: 'prenom' },
+      { id: 'a2', kind: 'longtext', label: 'Message', acceptFromUrl: true, urlParam: 'message' },
+      { id: 'a3', kind: 'number', label: 'Nombre', acceptFromUrl: true, urlParam: 'nombre' },
+      { id: 'a4', kind: 'date', label: 'Date', acceptFromUrl: true, urlParam: 'date' },
+      { id: 'a5', kind: 'bool', label: 'OK', acceptFromUrl: true, urlParam: 'ok' },
+      { id: 'a6', kind: 'select', label: 'Ville', choices: ['Lyon', 'Paris'], acceptFromUrl: true, urlParam: 'ville' },
+      { id: 'a7', kind: 'select', label: 'Mode', displayMode: 'radio', choices: ['Oui', 'Non'], allowOther: true, acceptFromUrl: true, urlParam: 'mode' },
+      { id: 'a8', kind: 'multiselect', label: 'Langues', choices: ['Fr', 'En', 'De'], acceptFromUrl: true, urlParam: 'langues' },
+      { id: 'a9', kind: 'scale', label: 'Note', scaleMin: 1, scaleMax: 5, acceptFromUrl: true, urlParam: 'note' },
+      { id: 'b1', kind: 'timeslot', label: 'Créneau', choices: ['9h', '10h'], acceptFromUrl: true, urlParam: 'creneau' },
+      { id: 'b2', kind: 'choice', label: 'Département', sourceTable: 'D', sourceCol: 'Nom', acceptFromUrl: true, urlParam: 'dept' },
+      { id: 'b3', kind: 'reflist', label: 'Villes', sourceTable: 'V', sourceCol: 'Nom', acceptFromUrl: true, urlParam: 'villes' },
+      { id: 'b4', kind: 'text', label: 'Fermée', urlParam: 'fermee' }, // non ouverte au préremplissage
+    ];
+    const card = mount(document.createElement('div'));
+    card.innerHTML = `<form id="f">${qs.map(renderExtraQuestion).join('')}</form>`;
+    // Ce que fait renderFill une fois les options « depuis une table » lues : un menu ou des cases, ids en valeur.
+    card.querySelector('#eq-b2').innerHTML = '<select><option value="">—</option><option value="5" data-label="Rhône">Rhône</option><option value="7" data-label="Ain">Ain</option></select>';
+    card.querySelector('#eq-b3').innerHTML = '<div class="pv-pill-group"><label class="pv-pill"><input type="checkbox" name="eqm-b3" value="3"><span>Lyon</span></label><label class="pv-pill"><input type="checkbox" name="eqm-b3" value="9"><span>Paris</span></label></div>';
+    const params = new URLSearchParams('prenom=Jean&message=a%0Ab&nombre=12,5&date=2026-03-04&ok=oui&ville=paris&mode=Autre+chose&langues=Fr&langues=De&note=4&creneau=10h&dept=rhône&villes=Lyon&villes=Paris&fermee=non');
+    const applied = applyExtraPrefill(card, qs, params);
+    const v = (id) => card.querySelector(`#eq-${id}`);
+    assertEqual('texte', v('a1').value, 'Jean');
+    assertEqual('texte long', v('a2').value, 'a\nb');
+    assertEqual('nombre', v('a3').value, '12.5');
+    assertEqual('date', v('a4').value, '2026-03-04');
+    assertEqual('oui/non', v('a5').checked, true);
+    assertEqual('menu (libellé trouvé sans tenir compte de la casse)', v('a6').value, 'Paris');
+    assertEqual('radio avec « Autre » : « Autre » est choisi', v('a7').querySelector('input:checked')?.value, '__formplus_other__');
+    assertEqual('…et le texte du lien est dans le champ de précision', card.querySelector('#eq-a7-other').value, 'Autre chose');
+    assertEqual('choix multiples', [...v('a8').querySelectorAll('input:checked')].map(i => i.value), ['Fr', 'De']);
+    assertEqual('échelle : valeur et affichage', [v('a9').value], ['4']);
+    assertEqual('créneau', v('b1').querySelector('input:checked')?.value, '10h');
+    assertEqual('choix depuis une table : retrouvé par son libellé, posé par son numéro de ligne', v('b2').querySelector('select').value, '5');
+    assertEqual('liste de références : cases cochées par libellé', [...v('b3').querySelectorAll('input:checked')].map(i => i.value), ['3', '9']);
+    assertEqual('question non ouverte : rien', v('b4').value, '');
+    assertEqual('nombre de questions remplies', applied, 12);
+    assertEqual('chacune est signalée', card.querySelectorAll('[data-prefilled="1"]').length, 12);
+    // Valeurs fausses : rien n'est posé.
+    const card2 = mount(document.createElement('div'));
+    card2.innerHTML = `<form id="f">${qs.slice(0, 9).map(renderExtraQuestion).join('')}</form>`;
+    const none = applyExtraPrefill(card2, qs.slice(0, 9), new URLSearchParams('prenom=&nombre=abc&date=2026-02-30&ville=Marseille&mode=zzz&langues=Zz&note=99&ok=peut-être'));
+    assertEqual('valeurs vides ou invalides : rien n’est rempli', none, 1); // seule « mode » (Autre autorisé) accepte un texte libre
+    assertEqual('…menu inchangé', card2.querySelector('#eq-a6').value, '');
+    assertEqual('…nombre inchangé', card2.querySelector('#eq-a3').value, '');
+    // Injection : la valeur n'est jamais du HTML.
+    const card3 = mount(document.createElement('div'));
+    card3.innerHTML = `<form id="f">${renderExtraQuestion(qs[0])}${renderExtraQuestion(qs[1])}</form>`;
+    applyExtraPrefill(card3, qs.slice(0, 2), new URLSearchParams({ prenom: '<img src=x onerror=alert(1)>', message: '</textarea><img src=x>' }));
+    assertEqual('aucune balise créée par la valeur', card3.querySelectorAll('img').length, 0);
+    assertEqual('la valeur est du texte dans le champ', card3.querySelector('#eq-a1').value, '<img src=x onerror=alert(1)>');
+  });
+
+  await group('renderFill, visiteur : le préremplissage de l’adresse remplit natifs et questions FormPlus, mentionne ce qui l’est, masque ce qui doit l’être', async () => {
+    resetEditeur();
+    const g = window.grist; delete window.grist; // un visiteur : pas de Grist autour de la page
+    const LIEN = 'https://grist.example.com/o/team/forms/CLE/51';
+    const FORM = {
+      formFieldsById: {
+        7: { colId: 'Nom', question: 'Nom', description: '', type: 'Text', options: { formAcceptFromUrl: true, formRequired: true }, refValues: null },
+        8: { colId: 'Age', question: 'Âge', description: '', type: 'Int', options: { formAcceptFromUrl: true }, refValues: null },
+        9: { colId: 'Notes', question: 'Notes', description: '', type: 'Text', options: {}, refValues: null },
+        10: { colId: 'Campagne', question: 'Campagne', description: '', type: 'Text', options: { formAcceptFromUrl: true, formIsHidden: true, formRequired: true }, refValues: null },
+      },
+      formLayoutSpec: '', formTableId: 'Reponses', formTitle: 'Reponses',
+    };
+    const questions = [
+      { id: 'fq1', kind: 'text', label: 'Ville', writeTable: 'Reponses', writeCol: 'Ville', acceptFromUrl: true, urlParam: 'ville' },
+      { id: 'fq2', kind: 'select', label: 'Statut', writeTable: 'Reponses', writeCol: 'Statut', choices: ['Nouveau', 'Connu'], acceptFromUrl: true, urlParam: 'statut' },
+      { id: 'fq3', kind: 'text', label: 'Source', writeTable: 'Reponses', writeCol: 'Source', required: true, acceptFromUrl: true, urlParam: 'source', urlHidden: true },
+      { id: 'fq4', kind: 'text', label: 'Libre', writeTable: 'Reponses', writeCol: 'Libre', urlHidden: true }, // masquée sans être ouverte au lien : jamais masquée
+    ];
+    const dessin = async (query) => {
+      window.fetch = async () => ({ ok: true, json: async () => FORM });
+      state.options = { vsId: 51, formLink: LIEN, questions };
+      await renderFill({ prefillParams: readPrefillParams('', query) });
+      await tick();
+      return $('fill-card');
+    };
+    try {
+      // 1. Sans paramètre : rien n'est rempli, aucune mention, la question « masquée » sans ouverture au lien reste visible.
+      let card = await dessin('');
+      assertEqual('sans paramètre : aucune mention', card.querySelectorAll('.pv-prefill-note').length, 0);
+      assertEqual('sans paramètre : champ vide', card.querySelector('[data-col="Nom"] input').value, '');
+      assert('une question masquée mais fermée au lien reste visible (sinon on ne pourrait ni la voir ni la remplir)', !card.querySelector('[data-extra="fq4"]').hidden);
+      assert('la question masquée et ouverte au lien est cachée', card.querySelector('[data-extra="fq3"]').hidden);
+
+      // 2. Avec paramètres : natifs et questions FormPlus remplis, une seule mention.
+      card = await dessin('#form=x&Nom=Alice&Age=33&Notes=ne+doit+pas&ville=Lyon&statut=connu&source=newsletter&Campagne=hiver');
+      assertEqual('natif texte', card.querySelector('[data-col="Nom"] input').value, 'Alice');
+      assertEqual('natif entier', card.querySelector('[data-col="Age"] input').value, '33');
+      assertEqual('natif non ouvert : jamais rempli', card.querySelector('[data-col="Notes"] input').value, '');
+      assertEqual('question texte', card.querySelector('#eq-fq1').value, 'Lyon');
+      assertEqual('question à choix (casse indifférente)', card.querySelector('#eq-fq2').value, 'Connu');
+      assertEqual('une seule mention « préremplies »', card.querySelectorAll('.pv-prefill-note').length, 1);
+      assert('…en français ou en anglais selon la langue', card.querySelector('.pv-prefill-note').textContent === I18n.t('form.respond.prefillNote'));
+      // 3. L'envoi emporte les valeurs masquées, et une question masquée obligatoire ne bloque jamais.
+      let captured = null;
+      window.fetch = async (url, opts) => {
+        if (String(url).includes('/tables/Reponses/records')) { captured = JSON.parse(opts.body); return { ok: true, json: async () => ({ records: [{ id: 9 }] }) }; }
+        return { ok: true, json: async () => ({}) };
+      };
+      await onSubmit({ preventDefault() {}, target: $('f') }, FORM, parseFormLink(LIEN), questions);
+      await tick();
+      const f = captured?.records?.[0]?.fields || {};
+      assertEqual('champ natif masqué (Grist) : sa valeur du lien est envoyée', f.Campagne, 'hiver');
+      assertEqual('question FormPlus masquée : sa valeur du lien est envoyée', f.Source, 'newsletter');
+      assertEqual('questions visibles : envoyées', [f.Nom, f.Age, f.Ville, f.Statut], ['Alice', 33, 'Lyon', 'Connu']);
+      assertEqual('non ouvert : rien d’envoyé', f.Notes, undefined);
+
+      // 4. Question masquée obligatoire SANS valeur dans le lien : l'envoi n'est pas bloqué pour autant.
+      card = await dessin('#form=x&Nom=Bob');
+      captured = null;
+      window.fetch = async (url, opts) => {
+        if (String(url).includes('/tables/Reponses/records')) { captured = JSON.parse(opts.body); return { ok: true, json: async () => ({ records: [{ id: 10 }] }) }; }
+        return { ok: true, json: async () => ({}) };
+      };
+      await onSubmit({ preventDefault() {}, target: $('f') }, FORM, parseFormLink(LIEN), questions);
+      await tick();
+      assertEqual('obligatoire mais masquée et vide : l’envoi part', captured?.records?.[0]?.fields?.Nom, 'Bob');
+      assertEqual('…sans cette valeur', captured?.records?.[0]?.fields?.Source, undefined);
+    } finally {
+      window.grist = g; window.fetch = fetchAvantSansLien; resetEditeur();
+      $('fill-card').innerHTML = '';
+    }
+  });
+
+  await group('éditeur : « Peut être prérempli par le lien » sur une question, enregistré avec un nom de paramètre propre et unique', async () => {
+    resetEditeur();
+    state.mainTableIdCache = 'Main';
+    state.currentFormSection = { id: 1, viewRef: 1, tableRef: 1 };
+    const stub = () => makeGristStub({ listTables: ['Main'], fetchTable: (t) => (t === '_grist_Tables' ? { id: [1], tableId: ['Main'] } : { id: [10], colA: ['x'] }) }).grist;
+    window.grist = stub();
+    state.options = { publicUrl: 'https://x', viewRef: 1, vsId: 1, questions: [] };
+    state.cfgQuestions = [{ id: 'old1', kind: 'text', label: 'Autre', writeTable: 'Main', writeCol: 'colA', acceptFromUrl: true, urlParam: 'ville_de_naissance' }];
+    const body = mount(document.createElement('div'));
+    const { combos } = await renderCardBody('__new__', body);
+    const box = body.querySelector('.qf-accept-url'), fields = body.querySelector('.qf-url-fields');
+    assert('la case est proposée pour un texte', !body.querySelector('.qf-url-option').classList.contains('hidden'));
+    assert('…et le nom du paramètre est caché tant qu’elle est décochée', fields.classList.contains('hidden'));
+    for (const k of ['attachments', 'signature', 'map', 'ranking', 'section', 'info', 'page']) {
+      body.querySelector(`[data-kind="${k}"]`).click();
+      assert(`la case n’est pas proposée pour « ${k} »`, body.querySelector('.qf-url-option').classList.contains('hidden') && fields.classList.contains('hidden'));
+    }
+    body.querySelector('[data-kind="text"]').click();
+    body.querySelector('.qf-label').value = 'Ville de naissance';
+    box.checked = true; box.dispatchEvent(new Event('change'));
+    assert('cochée : le nom du paramètre apparaît', !fields.classList.contains('hidden'));
+    assertEqual('nom proposé d’après le libellé, jamais un nom déjà pris', body.querySelector('.qf-url-param').value, 'ville_de_naissance_2');
+    body.querySelector('.qf-url-hidden').checked = true;
+    selectCombo(body.querySelector('[data-combo="writeCol"]'), 'colA');
+    await saveQuestionFromCard('__new__', body, null, combos);
+    const saved = state.cfgQuestions.find(x => x.label === 'Ville de naissance');
+    assertEqual('enregistrée : ouverte au lien', saved?.acceptFromUrl, true);
+    assertEqual('enregistrée : nom du paramètre', saved?.urlParam, 'ville_de_naissance_2');
+    assertEqual('enregistrée : masquée', saved?.urlHidden, true);
+    // Un nom saisi à la main est nettoyé et rendu unique.
+    body.querySelector('.qf-url-param').value = 'Ville de naissance';
+    body.querySelector('.qf-url-param').dispatchEvent(new Event('change'));
+    assertEqual('nom saisi : nettoyé, unique', body.querySelector('.qf-url-param').value, 'ville_de_naissance_3');
+    // Décocher retire tout. Changer pour un type non prérempli aussi.
+    box.checked = false;
+    await saveQuestionFromCard(saved.id, body, saved, combos);
+    const after = state.cfgQuestions.find(x => x.id === saved.id);
+    assertEqual('décochée : plus de réglage de lien', [after.acceptFromUrl, after.urlParam, after.urlHidden], [undefined, undefined, undefined]);
+    if (body.contains(document.activeElement)) document.activeElement.blur();
+    await tick();
+    // Une carte rouverte garde ses réglages.
+    state.cfgQuestions = [{ ...saved }];
+    const body2 = mount(document.createElement('div'));
+    await renderCardBody(saved.id, body2);
+    assertEqual('rouverte : case cochée', body2.querySelector('.qf-accept-url').checked, true);
+    assertEqual('rouverte : nom du paramètre', body2.querySelector('.qf-url-param').value, 'ville_de_naissance_2');
+    assertEqual('rouverte : masquée cochée', body2.querySelector('.qf-url-hidden').checked, true);
+    assert('rouverte : le nom du paramètre est visible', !body2.querySelector('.qf-url-fields').classList.contains('hidden'));
+    if (body2.contains(document.activeElement)) document.activeElement.blur();
+    await tick();
+    resetEditeur();
+  });
+
+  await group('éditeur : « Peut être prérempli par le lien » sur un champ natif (copie gérée par Form+), puis à la personnalisation', async () => {
+    resetEditeur();
+    state.currentFormSection = { id: 51, viewRef: 1, tableRef: 1 };
+    const widgetOptions = ['{"formRequired":true}', '{}'];
+    const stub = makeGristStub({ fetchTable: (t) => (t === '_grist_Views_section_field' ? { id: [7, 8], parentId: [51, 51], widgetOptions } : { id: [] }) });
+    window.grist = stub.grist;
+    const box = document.createElement('input'); box.type = 'checkbox'; box.checked = true; box.dataset.nativeCol = 'Nom';
+    await setNativeAcceptFromUrl('7', true, box);
+    const upd = stub.calls.flat().find(a => a[0] === 'UpdateRecord' && a[1] === '_grist_Views_section_field');
+    assertEqual('écrit sur le champ 7 de la copie', upd?.[2], 7);
+    assertEqual('formAcceptFromUrl posé, le reste conservé', JSON.parse(upd?.[3]?.widgetOptions || '{}'), { formRequired: true, formAcceptFromUrl: true });
+    assertEqual('le nom du champ est connu des questions (pas de doublon proposé)', takenParamNames(null).has('nom'), true);
+    widgetOptions[0] = '{"formRequired":true,"formAcceptFromUrl":true}';
+    await setNativeAcceptFromUrl('7', false, box);
+    const off = stub.calls.flat().filter(a => a[0] === 'UpdateRecord' && a[1] === '_grist_Views_section_field').pop();
+    assertEqual('décoché : l’option disparaît, le reste conservé', JSON.parse(off?.[3]?.widgetOptions || '{}'), { formRequired: true });
+    assertEqual('…et le nom redevient libre', takenParamNames(null).has('nom'), false);
+    // Champ introuvable : la case revient à son état d'avant, un message le dit.
+    box.checked = true;
+    await setNativeAcceptFromUrl('99', true, box);
+    assertEqual('champ introuvable : la case est remise', box.checked, false);
+    assert('…avec un message', $('import-msg').textContent.includes('introuvable'));
+    $('import-msg').textContent = '';
+    setKnownNativeParams([]);
+    resetEditeur();
+  });
+
+  await group('éditeur : la personnalisation d’un champ natif préremplissable garde son nom de paramètre (les liens déjà diffusés continuent de marcher)', async () => {
+    resetEditeur();
+    state.currentLink = { vsId: 51, api: 'https://grist.example.com/o/team/api/s/CLE' };
+    state.currentFormSection = { id: 51, viewRef: 1, tableRef: 1 };
+    state.options = { publicUrl: 'https://x', viewRef: 1, vsId: 51, questions: [] };
+    const FORM = { formFieldsById: { 7: { colId: 'Ville', question: 'Ville', description: '', type: 'Text', options: { formAcceptFromUrl: true }, refValues: null } }, formLayoutSpec: '', formTableId: 'Main' };
+    window.fetch = async () => ({ ok: true, json: async () => FORM });
+    window.grist = makeGristStub({
+      fetchTable: (t) => ({
+        _grist_Tables: { id: [1], tableId: ['Main'] },
+        _grist_Tables_column: { id: [20], parentId: [1], colId: ['Ville'], type: ['Text'], visibleCol: [0] },
+        _grist_Views_section_field: { id: [7], parentId: [51], widgetOptions: ['{"formAcceptFromUrl":true}'] },
+      }[t] || { id: [] }),
+    }).grist;
+    try {
+      await customizeNativeField('7');
+      const q = state.cfgQuestions[0];
+      assertEqual('la question qui remplace le champ reste ouverte au lien', [q?.acceptFromUrl, q?.urlParam], [true, 'Ville']);
+    } finally { window.fetch = fetchAvantSansLien; resetEditeur(); }
+  });
+
+  await group('générateur de lien prérempli : champs proposés, adresse construite pendant la saisie', async () => {
+    resetEditeur();
+    const dq = (q) => descriptorOfQuestion({ id: 'z', acceptFromUrl: true, urlParam: 'p', label: 'L', ...q });
+    assertEqual('question fermée au lien : rien', descriptorOfQuestion({ id: 'z', kind: 'text', label: 'L' }), null);
+    assertEqual('type sans valeur simple : rien', dq({ kind: 'signature' }), null);
+    assertEqual('texte', dq({ kind: 'text' })?.type, 'text');
+    assertEqual('choix fixe : libellés proposés', dq({ kind: 'select', choices: [1, 'b'] }), { param: 'p', label: 'L', hidden: false, type: 'single', options: ['1', 'b'] });
+    assertEqual('choix multiples', dq({ kind: 'multiselect', choices: ['a'] })?.type, 'multi');
+    assertEqual('choix depuis une table : source à lire', dq({ kind: 'choice', sourceTable: 'D', sourceCol: 'N' })?.source, { table: 'D', col: 'N' });
+    assertEqual('échelle : bornes', [dq({ kind: 'scale', scaleMin: 2, scaleMax: 9 })?.min, dq({ kind: 'scale', scaleMin: 2, scaleMax: 9 })?.max], [2, 9]);
+    assertEqual('masquée : signalé', dq({ kind: 'text', urlHidden: true })?.hidden, true);
+    const nat = (type, o = {}, extra = {}) => descriptorOfNative({ colId: 'C', question: 'Q', type, options: { formAcceptFromUrl: true, ...o }, ...extra });
+    assertEqual('natif fermé : rien', descriptorOfNative({ colId: 'C', type: 'Text', options: {} }), null);
+    assertEqual('natif pièces jointes : rien', nat('Attachments'), null);
+    assertEqual('natif entier', nat('Int')?.type, 'integer');
+    assertEqual('natif référence : libellés affichés', nat('Ref', {}, { refValues: [[1, 'Lyon'], [2, 'Paris']] })?.options, ['Lyon', 'Paris']);
+    assertEqual('natif texte long', nat('Text', { formTextFormat: 'multiline' })?.type, 'longtext');
+
+    // Le générateur lui-même : champ natif + questions FormPlus, valeurs tapées -> adresse.
+    const publicUrl = 'https://x.example/poc/widget.html#form=https%3A%2F%2Fg.example%2Fo%2Ft%2Fforms%2FK%2F51';
+    state.currentLink = { vsId: 51, api: 'https://g.example/o/t/api/s/K' };
+    state.options = { publicUrl, vsId: 51, questions: [] };
+    state.cfgQuestions = [
+      { id: 'g1', kind: 'select', label: 'Statut', choices: ['Nouveau', 'Connu'], acceptFromUrl: true, urlParam: 'statut' },
+      { id: 'g2', kind: 'multiselect', label: 'Langues', choices: ['Fr', 'En'], acceptFromUrl: true, urlParam: 'langues', urlHidden: true },
+      { id: 'g3', kind: 'text', label: 'Fermée', urlParam: 'fermee' },
+    ];
+    const FORM = { formFieldsById: {
+      7: { colId: 'Nom', question: 'Nom', type: 'Text', options: { formAcceptFromUrl: true }, refValues: null },
+      8: { colId: 'Autre', question: 'Autre', type: 'Text', options: {}, refValues: null },
+    }, formLayoutSpec: '', formTableId: 'Main' };
+    window.fetch = async () => ({ ok: true, json: async () => FORM });
+    try {
+      await loadPrefillBuilder();
+      const rows = [...$('prefill-builder').querySelectorAll('.prefill-row')];
+      assertEqual('champ natif ouvert d’abord, puis les questions ouvertes (jamais la fermée)', rows.map(r => r.dataset.param), ['Nom', 'statut', 'langues']);
+      assert('une question masquée est signalée', rows[2].textContent.includes(I18n.t('form.prefill.hiddenTag')));
+      assertEqual('sans valeur : l’adresse telle quelle', $('prefill-url').textContent, publicUrl);
+      rows[0].querySelector('input').value = 'Jean Dupont'; rows[0].querySelector('input').dispatchEvent(new Event('input', { bubbles: true }));
+      rows[1].querySelector('select').value = 'Connu'; rows[1].querySelector('select').dispatchEvent(new Event('change', { bubbles: true }));
+      rows[2].querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = true; }); rows[2].dispatchEvent(new Event('change', { bubbles: true }));
+      const url = $('prefill-url').textContent;
+      assertEqual('adresse construite', url, `${publicUrl}&Nom=Jean%20Dupont&statut=Connu&langues=Fr&langues=En`);
+      // Et le répondant relit exactement ces valeurs.
+      const back = readPrefillParams('', new URL(url).hash);
+      assertEqual('relue à l’identique', [back.get('Nom'), back.get('statut'), back.getAll('langues')], ['Jean Dupont', 'Connu', ['Fr', 'En']]);
+      // Un nouvel enregistrement qui ne change rien à la liste ne réinitialise pas ce qui a été tapé.
+      await saveConfig(publicUrl, 1);
+      assertEqual('valeur tapée conservée', $('prefill-builder').querySelector('.prefill-row input').value, 'Jean Dupont');
+      // Aucune question ouverte : message d'aide.
+      state.cfgQuestions = []; window.fetch = async () => ({ ok: true, json: async () => ({ ...FORM, formFieldsById: { 8: FORM.formFieldsById[8] } }) });
+      await loadPrefillBuilder();
+      assert('rien à proposer : le message d’aide s’affiche', !$('prefill-empty').classList.contains('hidden') && $('prefill-result').classList.contains('hidden'));
+    } finally { window.fetch = fetchAvantSansLien; setKnownNativeParams([]); resetEditeur(); }
   });
 
   namesPort.isOwner = savedIsOwner; resetNames();

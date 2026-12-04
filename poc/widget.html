@@ -167,6 +167,21 @@
 
         <hr class="divider">
 
+        <h3 data-i18n="form.prefill.heading">Lien prérempli</h3>
+        <p class="muted" data-i18n="form.prefill.desc">Préparez une adresse dont certaines réponses sont déjà remplies.</p>
+        <p id="prefill-empty" class="muted hidden" data-i18n="form.prefill.empty"></p>
+        <div id="prefill-builder"></div>
+        <div id="prefill-result" class="hidden">
+          <div class="url" id="prefill-url"></div>
+          <div class="row" style="margin-top:10px">
+            <button id="prefill-copy" type="button" class="primary" data-i18n="form.prefill.copyBtn">Copier le lien prérempli</button>
+            <button id="prefill-open" type="button" data-i18n="form.prefill.openBtn">Ouvrir</button>
+          </div>
+          <p class="muted" data-i18n="form.prefill.syntax"></p>
+        </div>
+
+        <hr class="divider">
+
         <h3 data-i18n="form.appearance.heading">Apparence et personnalisation</h3>
         <p class="muted" data-i18n="form.appearance.desc">Facultatif. Sans réglage, le formulaire garde le titre du formulaire natif et le thème sobre par défaut.</p>
         <label for="opt-title" data-i18n="form.appearance.titleLabel">Titre du formulaire</label>

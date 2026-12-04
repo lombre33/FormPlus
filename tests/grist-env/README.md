@@ -305,6 +305,23 @@ ajoutée puis retirée), jamais d'un indicateur déclaratif. En **mode interne**
 personnes qui ont un accès en écriture y répondent pour de vrai) ; la personne peut le tourner elle-même.
 Écrit un formulaire et une table `Guide…` (une ligne).
 
+## Préremplir des réponses par l'adresse (4 déc 2026)
+
+`e2e-prefill.js` (avec ou sans `FORMPLUS_CSP=1`, même banc) joue la demande d'Antoine de bout en bout : parcours guidé
+complet, puis un champ natif (« A », posé sur la copie gérée par Form+ par l'API, car le formulaire que crée « Partir de
+zéro » est vide) reçoit la case « Peut être prérempli par le lien », ce qui écrit `formAcceptFromUrl` dans
+`_grist_Views_section_field` (relu par l'API) ; trois questions FormPlus sont ouvertes au lien (un texte, un choix, un texte
+masqué), leur nom de paramètre est tiré du libellé ; l'onglet Paramètres propose « Lien prérempli » : les valeurs tapées
+(une avec `&`, `É` et des espaces) construisent l'adresse dans le **fragment**, après `#form=…`. Un visiteur anonyme (autre
+contexte de navigateur) l'ouvre : natif et questions remplis, une mention « préremplies », la question masquée cachée, et
+sa réponse part avec les quatre valeurs, la masquée comprise (relue dans la table). Puis : la forme de Grist
+(`?Colonne=valeur` avant le `#`) marche aussi ; un choix inconnu ne sélectionne rien, un nom retrouvé sans tenir compte de la
+casse, `language=fr&gfs=1` jamais pris pour des réponses ; une valeur `"><img onerror=…>` reste du texte dans le champ (aucune
+balise, rien d'exécuté) ; sans paramètre, formulaire vierge et aucune mention ; la case décochée sur le natif le referme
+vraiment (l'adresse ne le remplit plus), les questions FormPlus ouvertes le restent. 33 contrôles ; sous
+`FORMPLUS_CSP=1`, tout avertissement ou erreur de console d'un visiteur compte comme un échec. Écrit un formulaire, une
+table `Prerempli…` (une ligne) et un champ sur la copie gérée.
+
 ## Connexion à Grist qui arrive après les 4 s de `main.js` (18 nov 2026, consigne GFS 032)
 
 `e2e-late-connection.js` répond à la question de la consigne 032 : quand `grist.onOptions` arrive après le minuteur de
@@ -489,6 +506,7 @@ tester la suite du transport 1 en anonyme.
 - `serveur-csp.js`, `e2e-public-form.js` et `e2e-relais-violations.js` — la politique de sécurité appliquée pour de bon, les deux pages statiques sous cette politique, et le relais S8 vers GFS (voir plus haut).
 - `e2e-model.js` — « Nouveau > Depuis un modèle » de GFS, de l'ouverture au visiteur anonyme (voir plus haut).
 - `e2e-test-mode.js` — mode test du concepteur : « obligatoire » ne le bloque pas dans Grist, bloque toujours un visiteur (voir plus haut).
+- `e2e-prefill.js` — préremplir des réponses par l'adresse : cases de l'éditeur, générateur de lien, visiteur anonyme, cas limites (voir plus haut).
 - `modeles-captures.js` — les vignettes des modèles (voir plus haut).
 - `start-grist-test.sh` — le script de démarrage.
 - `grist_test_doc.py` — crée/recrée le document de test (appelé par le

@@ -143,7 +143,7 @@ Colonne 4 : faisabilité pour votre widget. « Interne » = widget dans le docum
 | Lien public sans compte ni règles d'accès | ✅ publication par un propriétaire | 🟡 proxy à héberger et clé API | ✅ en réutilisant la clé de partage native (transport 1) |
 | Utilisation par agents connectés dans le document | n/a | ✅ accès complet requis | Facile |
 | Séparer concepteur et répondant | n/a | ❌ `isOwner` en dur | Moyen : `user.Access` via règles d'accès, ou paramètre d'URL et widget dédié |
-| Pré-remplissage par URL | ✅ | ❌ | Facile |
+| Pré-remplissage par URL | ✅ option « Accepter la valeur depuis l'URL » par champ, `?Colonne=valeur` | ❌ | Facile — **fait dans FormPlus le 4 déc. 2026** : champs natifs ET questions FormPlus, valeurs validées selon le type, question masquée, générateur de lien prérempli dans l'éditeur (`poc/js/prefill.js`) |
 | Lien pour modifier sa propre réponse | ❌ | ❌ | Moyen : `user.LinkKey` (transport 2) ou jeton via proxy (transport 3) |
 | Anti-spam : honeypot, rate-limit, captcha | 🟡 côté serveur Grist | 🟡 rate-limit IP du proxy | Honeypot facile ; rate-limit et captcha moyens, avec proxy |
 | Notification email à la soumission | 🟡 Automations Grist (mars 2026), plan Business ou édition complète, disponibilité DINUM à vérifier ; webhooks | ❌ | Moyen, via proxy ou Automations |

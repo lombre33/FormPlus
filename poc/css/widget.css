@@ -227,6 +227,15 @@
   .qf-reserved-hint { margin-top: 4px; font-size: .78rem; }
   .checkbox-row { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: .85rem; margin: 8px 0 2px; cursor: pointer; }
   .checkbox-row input { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--accent-solid); }
+  /* Préremplissage par le lien : réglage d'une question, d'un champ natif, générateur de lien (Paramètres) et mention côté répondant */
+  .qf-url-fields { margin: 2px 0 6px 24px; }
+  .qf-url-fields .qf-url-param { max-width: 18rem; font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }
+  .qf-native-accept { margin: 0; }
+  .qf-native-accept code, .prefill-row code { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: .8rem; color: var(--text-muted); background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+  .prefill-row { margin: 0 0 10px; }
+  .prefill-row input[type=text], .prefill-row input[type=number], .prefill-row input[type=date], .prefill-row input[type=datetime-local], .prefill-row select, .prefill-row textarea { max-width: 28rem; }
+  .prefill-multi { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .pv-prefill-note { margin: 0 0 12px; font-size: .88rem; }
   .qf-scale-minmax { display: flex; gap: 8px; align-items: center; }
   .qf-scale-minmax input { width: auto; flex: 1; }
   .qf-signature-hint, .qf-map-hint { margin-top: 6px; }

@@ -676,6 +676,53 @@ export const STRINGS = {
     fr: 'Ce modèle n’existe pas (ou plus) dans cette version de Form+ : rien n’a été créé. Choisissez une méthode ci-dessous.',
     en: 'This template does not exist (any more) in this version of Form+: nothing was created. Pick a method below.',
   },
+
+  // ───────────────────────── Préremplissage par le lien ─────────────────────────
+  'form.respond.prefillNote': {
+    fr: 'Certaines réponses ont été préremplies à partir du lien. Vérifiez-les avant d’envoyer.',
+    en: 'Some answers were prefilled from the link. Please check them before sending.',
+  },
+  'form.editor.acceptUrlOption': { fr: 'Peut être prérempli par le lien', en: 'Can be prefilled from the link' },
+  'form.editor.urlParamLabel': { fr: 'Nom dans le lien', en: 'Name in the link' },
+  'form.editor.urlParamPlaceholder': { fr: 'ville', en: 'city' },
+  'form.editor.urlHiddenOption': { fr: 'Masquer cette question : la valeur vient du lien', en: 'Hide this question: the value comes from the link' },
+  'form.editor.urlParamHint': {
+    fr: 'Dans l’adresse : …&nom=valeur. Changer ce nom invalide les liens préremplis déjà diffusés.',
+    en: 'In the address: …&name=value. Changing this name breaks the prefilled links already shared.',
+  },
+  'form.editor.nativeAcceptUrlTitle': {
+    fr: 'Nom dans le lien : {name}',
+    en: 'Name in the link: {name}',
+  },
+  'form.editor.nativeAcceptUrlFailed': {
+    fr: 'Le réglage « prérempli par le lien » n’a pas pu être enregistré : {message}',
+    en: 'The “prefilled from the link” setting could not be saved: {message}',
+  },
+  'form.prefill.heading': { fr: 'Lien prérempli', en: 'Prefilled link' },
+  'form.prefill.desc': {
+    fr: 'Préparez une adresse dont certaines réponses sont déjà remplies (une invitation par personne, le suivi d’une campagne…). Seules les questions marquées « Peut être prérempli par le lien » apparaissent ici ; les valeurs sont écrites dans l’adresse, jamais enregistrées dans le formulaire.',
+    en: 'Prepare an address with some answers already filled in (one invitation per person, tracking a campaign…). Only questions marked “Can be prefilled from the link” appear here; the values are written in the address, never saved in the form.',
+  },
+  'form.prefill.empty': {
+    fr: 'Aucune question n’accepte encore une valeur depuis le lien. Dans l’onglet Questions, ouvrez une question et cochez « Peut être prérempli par le lien ».',
+    en: 'No question accepts a value from the link yet. In the Questions tab, open a question and tick “Can be prefilled from the link”.',
+  },
+  'form.prefill.noAddress': {
+    fr: 'L’adresse à diffuser n’existe pas encore : collez d’abord le lien du formulaire publié (voir le bandeau en haut).',
+    en: 'The address to share does not exist yet: paste the published form’s link first (see the banner at the top).',
+  },
+  'form.prefill.blank': { fr: '(vide)', en: '(empty)' },
+  'form.prefill.yes': { fr: 'Oui', en: 'Yes' },
+  'form.prefill.no': { fr: 'Non', en: 'No' },
+  'form.prefill.hiddenTag': { fr: 'masquée pour le répondant', en: 'hidden from the respondent' },
+  'form.prefill.copyBtn': { fr: 'Copier le lien prérempli', en: 'Copy the prefilled link' },
+  'form.prefill.copiedBtn': { fr: 'Lien copié', en: 'Link copied' },
+  'form.prefill.openBtn': { fr: 'Ouvrir', en: 'Open' },
+  'form.prefill.loadFailed': { fr: 'Les options de « {label} » n’ont pas pu être lues : saisissez le libellé exact.', en: 'The options for “{label}” could not be read: type the exact label.' },
+  'form.prefill.syntax': {
+    fr: 'À la main, ou depuis une formule Grist : ajoutez &nom=valeur à la fin de l’adresse. Encodez les espaces et les caractères spéciaux (%20, %26…) ; dates au format AAAA-MM-JJ ; pour une liste de choix, répétez le nom (&choix=a&choix=b). Une valeur qui ne correspond à rien est ignorée.',
+    en: 'By hand, or from a Grist formula: add &name=value at the end of the address. Encode spaces and special characters (%20, %26…); dates as YYYY-MM-DD; for a list of choices, repeat the name (&choice=a&choice=b). A value that matches nothing is ignored.',
+  },
 };
 
 // Enregistrée dès que ce module est importé (pas seulement depuis main.js) : config-editor.js
