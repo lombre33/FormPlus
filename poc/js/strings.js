@@ -634,6 +634,9 @@ export const STRINGS = {
   // ce formulaire (mode interne) - rien n'étant écrit avant l'envoi, partir perdrait sa réponse en
   // cours sans cette question. Pas d'option "Enregistrer" : FormPlus n'a aucun brouillon à garder,
   // seulement envoyer (ce que la personne n'a pas fini de faire) ou abandonner.
+  'form.editor.leaveUnsavedTitle': { fr: 'Ce que vous venez de taper n’est pas enregistré', en: 'What you just typed isn’t saved' },
+  'form.editor.leaveUnsavedMsg': { fr: 'Grist a refusé l’enregistrement de votre dernière modification. Si vous partez maintenant, elle sera perdue.', en: 'Grist refused to save your last change. If you leave now, it will be lost.' },
+  'form.editor.leaveUnsavedBtn': { fr: 'Abandonner et quitter', en: 'Discard and leave' },
   'form.respond.leaveTitle': { fr: 'Quitter ce formulaire ?', en: 'Leave this form?' },
   'form.respond.leaveMsg': { fr: 'Votre réponse n’a pas encore été envoyée. Si vous partez maintenant, elle sera perdue.', en: 'Your response hasn’t been submitted yet. If you leave now, it will be lost.' },
   'form.respond.leaveConfirmBtn': { fr: 'Quitter sans envoyer', en: 'Leave without submitting' },

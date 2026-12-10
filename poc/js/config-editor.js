@@ -24,6 +24,7 @@ import { blobToResizedDataUrl, imageBlockHtml, IMAGE_WIDTH_PRESETS, IMAGE_DEFAUL
 import { findModel, pick, modelColumns, buildQuestions, answerCount } from './templates.js';
 import { PREFILLABLE_KINDS, isNativePrefillable, uniqueParamName, sanitizeParamName } from './prefill.js';
 import { takenParamNames, setKnownNativeParams, markNativeParam, loadPrefillBuilder, refreshPrefillBuilder } from './prefill-builder.js';
+import { editorAutosave } from './editor-autosave.js';
 
 // ───────────────────────── Configuration (concepteur) ─────────────────────────
 // Exactement 2 façons de commencer, jamais plus :
@@ -390,13 +391,26 @@ $('generate').addEventListener('click', generate);
 $('link').addEventListener('keydown', (e) => { if (e.key === 'Enter') generate(); });
 
 // ───────────────────────── Apparence et personnalisation ─────────────────────────
+// Rend vrai quand c'est écrit (ou qu'il n'y a rien à écrire), faux quand Grist refuse : editorAutosave réessaie alors (consigne GFS 043).
 async function autosaveAppearance() {
-  if (!state.currentFormSection) return; // rien à sauvegarder tant qu'aucun formulaire n'est lié
+  if (!state.currentFormSection) return true; // rien à sauvegarder tant qu'aucun formulaire n'est lié
   const persisted = await saveConfig(state.options.publicUrl, state.options.viewRef);
   saveMsg($('appearance-msg'), persisted, I18n.t('form.editor.savedGeneric'));
+  return persisted;
+}
+// Quitter le champ (ou cocher, ou choisir une couleur) écrit tout de suite ; ce qui attendait la frappe est alors écrit aussi.
+function saveAppearanceNow() {
+  editorAutosave.forget('settings');
+  return autosaveAppearance();
 }
 ['opt-title', 'opt-desc', 'opt-emoji', 'opt-accent', 'opt-progress', 'opt-submit', 'opt-endmsg', 'opt-redirect'].forEach(id => {
-  $(id).addEventListener('change', autosaveAppearance);
+  $(id).addEventListener('change', saveAppearanceNow);
+});
+// Consigne GFS 043 (règle 16) : une frappe dans ces champs s'écrit d'elle-même un instant après (moteur du kit), sans attendre qu'on quitte le champ.
+['opt-title', 'opt-desc', 'opt-emoji', 'opt-accent', 'opt-submit', 'opt-endmsg', 'opt-redirect'].forEach(id => {
+  $(id).addEventListener('input', () => {
+    if (state.currentFormSection) editorAutosave.touch('settings', autosaveAppearance);
+  });
 });
 
 // Logo ou image d'en-tête : la même image intégrée que celles des descriptions (collée, ou prise dans
@@ -1345,13 +1359,18 @@ async function wireConditionEditor(body, q, condCandidates) {
   };
 }
 
+// Champs de carte dont la FRAPPE s'écrit d'elle-même (consigne GFS 043) : les textes seulement. Les champs de recherche des listes
+// (`.combo-input`) n'en font pas partie : ce qu'on y tape cherche dans la liste, ce n'est pas encore une réponse de la personne.
+const CARD_TYPED_FIELDS = '.qf-label, .qf-desc, .qf-desc-long, .qf-choices, .qf-reserved-emails, .qf-scale-low, .qf-scale-high';
+const CARD_CHANGED_FIELDS = '.qf-scale-min, .qf-scale-max';
+
 // Pied de carte : annuler, auto-enregistrement au blur, supprimer, dupliquer. `q` est possédé
 // entièrement par cette fonction à partir d'ici (plus jamais lu par renderCardBody ensuite) :
 // autoSave peut librement le réaffecter une fois la question créée/modifiée, pour que le SECOND
 // blur d'une frappe rapide (avant que le premier round-trip réseau ne soit terminé) mette bien à
 // jour l'entrée déjà créée au lieu d'en recréer une autre avec un id différent.
 function wireCardFooter(id, body, q, combos, isNew) {
-  body.querySelector('.qf-cancel').addEventListener('click', () => { state.expandedId = null; renderQuestionList(); });
+  body.querySelector('.qf-cancel').addEventListener('click', () => { editorAutosave.forget(`card:${id}`); state.expandedId = null; renderQuestionList(); });
 
   // Édition directe : quitter le titre, la description ou les options, ou cocher "Obligatoire",
   // enregistre tout seul (pas de bouton). rerender=isNew : une question qui existe déjà n'a pas
@@ -1389,13 +1408,37 @@ function wireCardFooter(id, body, q, combos, isNew) {
   // délégation sur `body`, pas par des écouteurs posés une fois sur des éléments précis — sans ça,
   // régler une condition puis quitter la carte sans retoucher le titre perdait ce changement sans
   // aucun message (bug confirmé le 4 nov 2026, voir l'audit UI/UX de cette date).
+  // Consigne GFS 043 (règle 16, « toujours enregistré ») : le texte tapé dans une question DÉJÀ enregistrée s'écrit tout seul un instant
+  // après la dernière frappe (moteur du kit, editor-autosave.js), sans attendre qu'on quitte la carte. Une question toute neuve (isNew)
+  // reste écrite en quittant sa carte : l'écrire à la première pause donnerait à sa colonne de destination le nom d'un libellé à moitié tapé.
+  const cardKey = `card:${id}`;
+  const writeCard = async () => {
+    if (!body.isConnected) return true; // la carte a été refermée ou redessinée entre-temps : ce qu'elle portait est déjà écrit
+    await autoSave();
+    return !body._saveRefused;
+  };
+  if (!isNew) {
+    body.addEventListener('input', (e) => {
+      if (e.target.matches(CARD_TYPED_FIELDS)) editorAutosave.touch(cardKey, writeCard);
+    });
+    body.addEventListener('change', (e) => {
+      if (e.target.matches(CARD_CHANGED_FIELDS)) editorAutosave.touch(cardKey, writeCard);
+    });
+  }
+  // Quitter la carte écrit tout de suite (jamais d'attente de 800 ms : la personne passe à autre chose). Si Grist refuse, le moteur reprend
+  // l'écriture à son compte (réessai 1 s, 3 s, 8 s, état « error ») ; `track` fait attendre cette écriture-ci à l'appel « fermer » de GFS.
+  const saveNow = () => {
+    editorAutosave.forget(cardKey);
+    editorAutosave.track(autoSave().then(() => { if (body._saveRefused) editorAutosave.touch(cardKey, writeCard); }));
+  };
   body.addEventListener('focusout', (e) => {
     if (e.relatedTarget && body.contains(e.relatedTarget)) return;
-    autoSave();
+    saveNow();
   });
-  body.querySelector('.qf-required').addEventListener('change', autoSave);
+  body.querySelector('.qf-required').addEventListener('change', saveNow);
 
   body.querySelector('[data-del]')?.addEventListener('click', async () => {
+    editorAutosave.forget(`card:${id}`); // la question disparaît : plus rien à écrire pour elle
     // Retire aussi toute règle de condition qui référençait cette question ailleurs : sans ce
     // nettoyage, la question dépendante reste masquée pour toujours (sa condition ne peut plus
     // jamais être vraie), sans qu'aucun message ne le signale, et la règle cassée est réenregistrée
@@ -1637,7 +1680,11 @@ export async function saveQuestionFromCard(id, body, existing, combos, { rerende
   const description = (kind === 'info' ? body.querySelector('.qf-desc-long') : body.querySelector('.qf-desc')).value.trim();
   const condition = body.getCondition ? body.getCondition() : null;
 
+  // Vrai quand Grist a refusé l'écriture (pas quand la carte est incomplète : « ajoutez une option », rien à réessayer) : editor-autosave.js
+  // réessaie alors (consigne GFS 043, règle 16 c).
+  body._saveRefused = false;
   const done = (persisted) => {
+    body._saveRefused = !persisted;
     if (rerender) { state.expandedId = null; renderQuestionList(); return; }
     saveMsg(msg, persisted, I18n.t('form.editor.savedGeneric'));
     if (persisted) setTimeout(() => { if (msg.isConnected) msg.textContent = ''; }, 1500);
@@ -1757,6 +1804,7 @@ export async function saveQuestionFromCard(id, body, existing, combos, { rerende
     done(persisted);
     return q;
   } catch (e) {
+    body._saveRefused = true;
     msg.innerHTML = `<span class="err">${I18n.t('form.editor.genericError', { message: esc(e.message) })}</span>`;
   }
 }

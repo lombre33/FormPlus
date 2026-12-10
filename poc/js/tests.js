@@ -41,6 +41,7 @@ import { MODELS, MODEL_TYPE, findModel, pick, modelColumns, buildQuestions, answ
 import { KIND_TO_GRIST_TYPE } from './grist-meta.js';
 import { state } from './state.js';
 import { imageBlockHtml, blobToResizedDataUrl, safeImageDataUrl, LOGO_IMAGE_OPTIONS, IMAGE_MAX_DATA_URL_BYTES } from './image-block.js';
+import { createEditorAutosave, editorAutosave } from './editor-autosave.js';
 
 // PNG 1x1 transparent minimal (67 octets), utilisé comme pièce jointe/image collée de test dans
 // plusieurs suites ci-dessous : jamais un vrai fichier à charger, juste assez pour que
@@ -5558,6 +5559,143 @@ export async function runTests() {
       await loadPrefillBuilder();
       assert('rien à proposer : le message d’aide s’affiche', !$('prefill-empty').classList.contains('hidden') && $('prefill-result').classList.contains('hidden'));
     } finally { window.fetch = fetchAvantSansLien; setKnownNativeParams([]); resetEditeur(); }
+  });
+
+  // ───────────────────────── Consigne GFS 043 : « toujours enregistré » (editor-autosave.js, moteur Autosave du kit 0.42.0) ─────────────────────────
+  // Une horloge de test (le moteur du kit l'accepte) : le temps n'avance que quand l'essai le dit, jamais d'attente réelle.
+  const horlogeDeTest = () => {
+    let now = 0, seq = 0; const timers = new Map();
+    return {
+      now: () => now,
+      setTimeout: (fn, ms) => { const id = ++seq; timers.set(id, { fn, at: now + ms }); return id; },
+      clearTimeout: (id) => { timers.delete(id); },
+      async advance(ms) {
+        const end = now + ms;
+        for (;;) {
+          const next = [...timers.entries()].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+          if (!next) break;
+          timers.delete(next[0]); now = Math.max(now, next[1].at); next[1].fn(); for (let i = 0; i < 8; i++) await tick(); // laisse finir les écritures (chacune attend un tour)
+        }
+        now = end;
+      },
+    };
+  };
+
+  await group('editor-autosave : une frappe s’écrit seule, 800 ms après la dernière, 2,5 s au plus après la première', async () => {
+    const warn = console.warn; console.warn = () => {}; // le kit avertit d'un refus : voulu ici, jamais un échec de la suite
+    try {
+      { const clock = horlogeDeTest(); const ea = createEditorAutosave({ clock }); const wrote = [];
+        ea.touch('settings', async () => { wrote.push(clock.now()); return true; });
+        await clock.advance(799);
+        assertEqual('rien n’est écrit avant 800 ms', wrote.length, 0);
+        await clock.advance(1);
+        assertEqual('écrit 800 ms après le geste', wrote, [800]);
+        assertEqual('tout est écrit : l’état le dit', [ea.state, ea.dirty, ea.pendingKeys], ['saved', false, []]);
+        ea.touch('settings', async () => { wrote.push(clock.now()); return true; });
+        await clock.advance(800);
+        assertEqual('un nouveau geste s’écrit à son tour', wrote.length, 2); }
+      { const clock = horlogeDeTest(); const ea = createEditorAutosave({ clock }); const wrote = [];
+        const writer = async () => { wrote.push(clock.now()); return true; };
+        for (let t = 0; t < 3000; t += 300) { ea.touch('card:q1', writer); await clock.advance(300); } // une frappe continue, toutes les 300 ms
+        assert('une frappe continue s’écrit quand même, au plus tard 2,5 s après la première', wrote.length >= 1 && wrote[0] <= 2500, JSON.stringify(wrote)); }
+      { const clock = horlogeDeTest(); const ea = createEditorAutosave({ clock });
+        let actifs = 0, maxActifs = 0; const ordre = [];
+        const ecrit = (nom) => async () => { actifs++; maxActifs = Math.max(maxActifs, actifs); await tick(); ordre.push(nom); actifs--; return true; };
+        ea.touch('settings', ecrit('settings')); ea.touch('card:q1', ecrit('card:q1')); ea.touch('card:q2', ecrit('card:q2'));
+        await clock.advance(800);
+        assertEqual('chaque source est écrite, dans l’ordre où elle a été touchée', ordre, ['settings', 'card:q1', 'card:q2']);
+        assertEqual('jamais deux écritures à la fois', maxActifs, 1); }
+      { const clock = horlogeDeTest(); const ea = createEditorAutosave({ clock }); let essais = 0;
+        ea.touch('settings', async () => ++essais > 1); // Grist refuse la première fois
+        await clock.advance(800);
+        assertEqual('une écriture refusée : l’état le dit, elle reste à écrire', [ea.state, ea.pendingKeys], ['error', ['settings']]);
+        await clock.advance(1000);
+        assertEqual('elle est réessayée 1 s après, et écrite', [essais, ea.state, ea.pendingKeys], [2, 'saved', []]); }
+      { const clock = horlogeDeTest(); const ea = createEditorAutosave({ clock }); let essais = 0;
+        ea.touch('card:q1', async () => { essais++; throw new Error('Grist refuse'); }); // une fonction qui lève vaut un refus
+        await clock.advance(800);
+        assertEqual('une fonction qui lève : refus, pas de plantage', [ea.state, ea.pendingKeys, essais], ['error', ['card:q1'], 1]); }
+      { const clock = horlogeDeTest(); const ea = createEditorAutosave({ clock }); let n = 0;
+        ea.touch('card:q1', async () => { n++; return true; });
+        ea.forget('card:q1'); // la carte vient d'écrire en la quittant, ou la question est supprimée
+        await clock.advance(5000);
+        assertEqual('une source oubliée n’est jamais écrite', n, 0); }
+      { const clock = horlogeDeTest(); const ea = createEditorAutosave({ clock }); let fini = false;
+        ea.track(new Promise((resolve) => setTimeout(() => { fini = true; resolve(); }, 30))); // une écriture partie par un autre chemin (quitter une carte)
+        const vrai = await ea.flush();
+        assertEqual('flush attend une écriture déjà en route avant de dire que tout est écrit', [fini, vrai], [true, true]);
+        ea.track(Promise.reject(new Error('refusée')));
+        assertEqual('une écriture suivie qui échoue ne fait pas planter flush', await ea.flush(), true); }
+      { const clock = horlogeDeTest(); const ea = createEditorAutosave({ clock }); let n = 0;
+        ea.touch('settings', async () => { n++; return true; });
+        assertEqual('flush écrit tout de suite, sans attendre l’horloge, et rend vrai', [await ea.flush(), n, ea.state], [true, 1, 'saved']);
+        ea.touch('settings', async () => false);
+        assertEqual('flush rend faux quand Grist refuse encore : rien n’est perdu, la source reste à écrire', [await ea.flush(), ea.pendingKeys], [false, ['settings']]); }
+    } finally { console.warn = warn; }
+  });
+
+  await group('éditeur : ce qu’on tape s’écrit sans quitter le champ (réglages du formulaire, question déjà enregistrée), jamais une question neuve', async () => {
+    const warn = console.warn; console.warn = () => {};
+    const sauve = { options: state.options, cfgQuestions: state.cfgQuestions, section: state.currentFormSection, main: state.mainTableIdCache };
+    try {
+      resetEditeur();
+      const d = sansLienDoc(); window.grist = d.grist; window.fetch = async () => ({ ok: true, json: async () => FORME });
+      state.mainTableIdCache = 'Departements';
+      state.currentFormSection = { id: 51, viewRef: 124, tableRef: 1 };
+      state.options = { publicUrl: 'https://x', viewRef: 124, vsId: 51, questions: [] };
+      state.cfgQuestions = [{ id: 'q1', kind: 'text', label: 'Nom', writeTable: 'Departements', writeCol: 'Nom', required: false }];
+      editorAutosave.forget('settings'); editorAutosave.forget('card:q1');
+
+      // Réglages : une frappe dans le titre pose une écriture, sans « change » (qu'on ne quitte pas le champ).
+      $('opt-title').value = 'Mon titre'; $('opt-title').dispatchEvent(new Event('input', { bubbles: true }));
+      assertEqual('frappe dans le titre du formulaire : une écriture attend', editorAutosave.pendingKeys, ['settings']);
+      await editorAutosave.flush();
+      assertEqual('flush (appel « fermer » de GFS) : le titre tapé est dans la définition enregistrée', state.options.formTitle, 'Mon titre');
+      editorAutosave.forget('settings');
+      $('opt-progress').dispatchEvent(new Event('input', { bubbles: true }));
+      assertEqual('une case à cocher s’écrit par « change », jamais par une frappe', editorAutosave.pendingKeys, []);
+      $('opt-title').value = ''; state.options = { ...state.options, formTitle: '' };
+
+      // Question déjà enregistrée : le libellé, la description, les options.
+      const body = mount(document.createElement('div'));
+      await renderCardBody('q1', body);
+      body.querySelector('.qf-label').value = 'Nom de famille';
+      body.querySelector('.qf-label').dispatchEvent(new Event('input', { bubbles: true }));
+      assertEqual('frappe dans le libellé d’une question existante : une écriture attend', editorAutosave.pendingKeys, ['card:q1']);
+      body.querySelector('.qf-desc').value = 'En majuscules'; body.querySelector('.qf-desc').dispatchEvent(new Event('input', { bubbles: true }));
+      assertEqual('une deuxième frappe sur la même carte ne pose pas une deuxième écriture', editorAutosave.pendingKeys, ['card:q1']);
+      await editorAutosave.flush();
+      assertEqual('flush : le libellé tapé est enregistré dans la question', [state.cfgQuestions[0].label, state.cfgQuestions[0].description], ['Nom de famille', 'En majuscules']);
+      editorAutosave.forget('card:q1');
+      // Quitter le champ écrit toujours tout de suite, et oublie ce qui attendait la frappe.
+      body.querySelector('.qf-label').value = 'Nom usuel'; body.querySelector('.qf-label').dispatchEvent(new Event('input', { bubbles: true }));
+      body.querySelector('.qf-label').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
+      assertEqual('quitter la carte : plus rien n’attend la frappe (l’écriture part par le focusout)', editorAutosave.pendingKeys, []);
+      for (let i = 0; i < 20 && state.cfgQuestions[0].label !== 'Nom usuel'; i++) await tick();
+      assertEqual('… et le libellé est écrit', state.cfgQuestions[0].label, 'Nom usuel');
+      for (let i = 0; i < 20 && !editorAutosave.pendingKeys.length; i++) await tick();
+      assertEqual('ici Grist (le document simulé) refuse l’écriture : le moteur la reprend à son compte, pour la réessayer', editorAutosave.pendingKeys, ['card:q1']);
+      editorAutosave.forget('card:q1');
+
+      // Le champ de recherche d'une liste n'est pas une réponse : on n'écrit pas ce qu'on y cherche.
+      const combo = body.querySelector('[data-combo="writeCol"] .combo-input');
+      if (combo) { combo.value = 'Nom_cl'; combo.dispatchEvent(new Event('input', { bubbles: true })); }
+      assertEqual('taper dans une liste de choix n’écrit rien', editorAutosave.pendingKeys, []);
+
+      // Question TOUTE NEUVE : jamais écrite pendant la frappe (sa colonne de destination prendrait le nom d'un libellé à moitié tapé).
+      const neuve = mount(document.createElement('div'));
+      await renderCardBody('__new__', neuve);
+      neuve.querySelector('.qf-label').value = 'Ad'; neuve.querySelector('.qf-label').dispatchEvent(new Event('input', { bubbles: true }));
+      assertEqual('frappe dans une question neuve : rien n’attend', editorAutosave.pendingKeys, []);
+      if (neuve.contains(document.activeElement)) document.activeElement.blur();
+      if (body.contains(document.activeElement)) document.activeElement.blur();
+    } finally {
+      console.warn = warn;
+      editorAutosave.forget('settings'); editorAutosave.forget('card:q1');
+      state.options = sauve.options; state.cfgQuestions = sauve.cfgQuestions; state.currentFormSection = sauve.section; state.mainTableIdCache = sauve.main;
+      window.fetch = fetchAvantSansLien;
+      resetEditeur();
+    }
   });
 
   namesPort.isOwner = savedIsOwner; resetNames();

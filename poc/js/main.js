@@ -23,6 +23,7 @@ import { showConfig, showModelPanel, showStartNotice } from './config-editor.js'
 import { findModel, MODEL_TYPE } from './templates.js';
 import { renderFill, hasPendingFillAnswers } from './respond.js';
 import { loadPluginApi } from './plugin-loader.js';
+import { editorAutosave } from './editor-autosave.js';
 
 // La ligne de la table des formulaires (FormPlus_Forms) ouverte, gardée chez GFS (consigne GFS 010, point 4) : un
 // rechargement du cadre (notamment après un changement de langue, voir plus bas) n'a plus
@@ -57,12 +58,29 @@ function resetToNewForm() {
 
 // Consigne GFS 019 : GFS appelle « fermer » (onClose) avant de remplacer cette app par une autre,
 // et le même risque vaut pour « ouvrir » (onOpen, plus bas) un autre fichier de Form+ - les deux
-// détruisent ce qui est à l'écran. #config écrit déjà à chaque champ (rien n'y attend jamais, voir
-// le commentaire d'onOpen plus bas) ; #fill n'écrit qu'à l'envoi (onSubmit, respond.js) - une
+// détruisent ce qui est à l'écran. #config écrit à chaque geste (rien n'y attend jamais, voir le
+// commentaire d'onOpen plus bas) ; #fill n'écrit qu'à l'envoi (onSubmit, respond.js) - une
 // réponse commencée s'y perdrait en silence sans cette question. Pas d'« Enregistrer » : Form+
 // n'a aucun brouillon à garder, seulement envoyer (ce que la personne n'a pas fini de faire) ou
 // abandonner.
+// Consigne GFS 043 (règle 16 d) : quitter ÉCRIT D'ABORD ce que la personne vient de taper dans l'éditeur
+// (le moteur du kit, editor-autosave.js), et ne propose d'abandonner que si Grist refuse encore l'écriture.
+async function saveEditorBeforeLeaving() {
+  // La personne part : un champ de carte qui a encore le focus (un type choisi, une colonne, une condition qu'elle n'a pas fini de quitter) est quitté
+  // pour de bon, comme si elle cliquait ailleurs - le focusout de la carte l'écrit, et flush attend cette écriture.
+  const active = document.activeElement;
+  if (active && active !== document.body && active.closest && active.closest('.qcard-body')) active.blur();
+  if (await editorAutosave.flush()) return true;
+  return await Dialogs.confirm({
+    title: I18n.t('form.editor.leaveUnsavedTitle'),
+    message: I18n.t('form.editor.leaveUnsavedMsg'),
+    confirmLabel: I18n.t('form.editor.leaveUnsavedBtn'),
+    danger: true,
+  });
+}
+
 async function confirmLeaveIfPending() {
+  if (!(await saveEditorBeforeLeaving())) return false;
   if (!hasPendingFillAnswers()) return true;
   return await Dialogs.confirm({
     title: I18n.t('form.respond.leaveTitle'),
@@ -71,6 +89,9 @@ async function confirmLeaveIfPending() {
     danger: true,
   });
 }
+
+// Consigne GFS 043 : la page cachée ou quittée (Grist la recharge, la personne change de page) écrit tout de suite ce qui attend.
+editorAutosave.guard();
 
 // Ce que la barre de GFS recouvre, à écarter (consigne GFS 011) : --gfs-bar-* (widget.css, .wrap)
 // porte l'écart pour tous les écrans à la fois (concepteur, répondant, départ), puisqu'ils

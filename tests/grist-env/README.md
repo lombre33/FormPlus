@@ -305,6 +305,18 @@ ajoutée puis retirée), jamais d'un indicateur déclaratif. En **mode interne**
 personnes qui ont un accès en écriture y répondent pour de vrai) ; la personne peut le tourner elle-même.
 Écrit un formulaire et une table `Guide…` (une ligne).
 
+## Toujours enregistré (consigne GFS 043, 10 déc 2026)
+
+`e2e-autosave.js` (avec ou sans `FORMPLUS_CSP=1`, même banc) mesure dans le document ce que la personne tape **sans quitter le
+champ** : le libellé et la description d'une question déjà enregistrée, une frappe continue de 3 s (écrite en cours de route,
+avant la fin), le titre et le message de fin du formulaire (onglet Paramètres) ; une question toute neuve **n'est pas** écrite
+pendant la frappe (sa colonne prendrait le nom d'un libellé à moitié tapé) ; un cadre rechargé 1,5 s après une frappe ne la perd
+plus (rechargé pendant la frappe même, moins de 0,8 s : mesuré et dit, pas promis) ; puis, dans un GFS simulé (`gfs=1`, comme
+`e2e-model.js`), l'appel `fermer` pendant une frappe, ou après un type changé par un clic, ne répond `{ ferme: true }` qu'après
+l'écriture, et quand Grist refuse encore (écriture simulée dans le cadre) la fenêtre « Ce que vous venez de taper n'est pas
+enregistré » propose d'abandonner (annuler : `{ ferme: false }`). Joué sur l'ancien code, A, B, C, D, F et G sont rouges.
+Sur un document neuf il accepte lui-même la fenêtre d'accord « Créer la table FormPlus_Forms ».
+
 ## Préremplir des réponses par l'adresse (4 déc 2026)
 
 `e2e-prefill.js` (avec ou sans `FORMPLUS_CSP=1`, même banc) joue la demande d'Antoine de bout en bout : parcours guidé
@@ -507,6 +519,7 @@ tester la suite du transport 1 en anonyme.
 - `e2e-model.js` — « Nouveau > Depuis un modèle » de GFS, de l'ouverture au visiteur anonyme (voir plus haut).
 - `e2e-test-mode.js` — mode test du concepteur : « obligatoire » ne le bloque pas dans Grist, bloque toujours un visiteur (voir plus haut).
 - `e2e-prefill.js` — préremplir des réponses par l'adresse : cases de l'éditeur, générateur de lien, visiteur anonyme, cas limites (voir plus haut).
+- `e2e-autosave.js` — « toujours enregistré » : la frappe s'écrit sans quitter le champ, `fermer` de GFS écrit d'abord (voir plus haut).
 - `modeles-captures.js` — les vignettes des modèles (voir plus haut).
 - `start-grist-test.sh` — le script de démarrage.
 - `grist_test_doc.py` — crée/recrée le document de test (appelé par le
