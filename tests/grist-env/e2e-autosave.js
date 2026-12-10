@@ -78,6 +78,9 @@ const questionColumns = async (tableId) => {
   });
   const problems = [];
   ctx.on('page', (p) => p.on('pageerror', (e) => problems.push(`PAGEERROR ${e.message}`)));
+  // Avec FORMPLUS_CSP=1, la politique de sécurité des pages est appliquée pour de bon : une violation (le moteur du kit, la fenêtre, un import) se verrait ici.
+  const violations = [];
+  ctx.on('page', (p) => p.on('console', (m) => { if (/Content.Security.Policy|violates the following/i.test(m.text())) violations.push(m.text().slice(0, 200)); }));
   // Le parent note tout ce que le cadre lui envoie (appels à GFS, réponses à ses appels).
   await ctx.addInitScript(() => { window.__gfs = []; window.addEventListener('message', (e) => { if (e.data && typeof e.data === 'object' && 'gfs' in e.data) window.__gfs.push(e.data); }); });
 
@@ -295,6 +298,7 @@ const questionColumns = async (tableId) => {
   await w.locator('body').screenshot({ path: path.join(SHOTS, 'apres-fermer.png') });
 
   check('aucune erreur de page pendant tout le parcours', problems.length === 0, problems.join(' | '));
+  check(process.env.FORMPLUS_CSP ? 'aucune violation de la politique de sécurité (appliquée pour de bon)' : 'aucune violation de la politique de sécurité relevée (non appliquée ici : FORMPLUS_CSP=1 pour la mesurer)', violations.length === 0, violations.join(' | '));
   await browser.close();
   console.log(failed ? `\n${failed} contrôle(s) en échec (captures : ${SHOTS})` : `\nTout est vert (captures : ${SHOTS})`);
   process.exit(failed ? 1 : 0);
