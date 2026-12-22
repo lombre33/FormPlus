@@ -17,20 +17,20 @@ import { applyBranding, updateThemeToggleIcon } from './theme.js';
 import { STRINGS } from './strings.js';
 import { diag, hashParams, fragmentFormLink } from './diag.js';
 import { decideStartScreen } from './links.js';
-import { resolveMyDefinition, loadDefinitionByRowId, closeManagedFormPublicLink, duplicateManagedForm, updateNames } from './grist-meta.js';
+import { resolveMyDefinition, loadDefinitionByRowId, closeManagedFormPublicLink, duplicateManagedForm, updateNames, GFS_OPEN_ROW_KEY, rememberOpenRow } from './grist-meta.js';
 import { state } from './state.js';
-import { showConfig, showModelPanel, showStartNotice } from './config-editor.js';
+import { showConfig, showModelPanel, showStartNotice, restoreModelDraft } from './config-editor.js';
 import { findModel, MODEL_TYPE } from './templates.js';
 import { renderFill, hasPendingFillAnswers } from './respond.js';
 import { loadPluginApi } from './plugin-loader.js';
 import { editorAutosave } from './editor-autosave.js';
+import { modelDraft } from './model-draft.js';
+import { setReloadGuard, GFS_RELOAD_KEY } from './reload.js';
 
 // La ligne de la table des formulaires (FormPlus_Forms) ouverte, gardée chez GFS (consigne GFS 010, point 4) : un
 // rechargement du cadre (notamment après un changement de langue, voir plus bas) n'a plus
 // d'ouverture à donner (GfsLink.opening() devient nul), donc rien d'autre ne permettrait de
 // rouvrir le même formulaire - resolveMyDefinition() reste ambiguë dans GFS (consigne 008).
-const GFS_OPEN_ROW_KEY = 'formplus_open_row';
-
 // Ouvre un formulaire précis par l'identifiant de sa ligne (porte "ouvrir" de GFS, ou reprise
 // après rechargement) : jamais via self.id/resolveMyDefinition, ambigu dans GFS. Faux si la ligne
 // n'existe plus (formulaire supprimé depuis).
@@ -39,7 +39,7 @@ async function openRow(rowId) {
   if (!def) return false;
   state.options = def;
   state.stayOnConfig = true;
-  if (GfsLink.hosted) GfsLink.storageSet(GFS_OPEN_ROW_KEY, String(state.formRowId));
+  rememberOpenRow(state.formRowId);
   await showConfig();
   return true;
 }
@@ -66,6 +66,8 @@ function resetToNewForm() {
 // Consigne GFS 043 (règle 16 d) : quitter ÉCRIT D'ABORD ce que la personne vient de taper dans l'éditeur
 // (le moteur du kit, editor-autosave.js), et ne propose d'abandonner que si Grist refuse encore l'écriture.
 async function saveEditorBeforeLeaving() {
+  // Consigne GFS 045 : le nom de table tapé dans le panneau d'un modèle part chez GFS avant que le cadre ne soit détruit (rien n'est écrit dans le document).
+  await modelDraft.flush();
   // La personne part : un champ de carte qui a encore le focus (un type choisi, une colonne, une condition qu'elle n'a pas fini de quitter) est quitté
   // pour de bon, comme si elle cliquait ailleurs - le focusout de la carte l'écrit, et flush attend cette écriture.
   const active = document.activeElement;
@@ -90,8 +92,12 @@ async function confirmLeaveIfPending() {
   });
 }
 
+// Consigne GFS 046 : le bouton « Recharger la page » (reload.js) pose la même question de départ que tout départ avant de recharger ailleurs que par GFS (qui, lui, passe par onClose).
+setReloadGuard(confirmLeaveIfPending);
+
 // Consigne GFS 043 : la page cachée ou quittée (Grist la recharge, la personne change de page) écrit tout de suite ce qui attend.
 editorAutosave.guard();
+modelDraft.guard();
 
 // Ce que la barre de GFS recouvre, à écarter (consigne GFS 011) : --gfs-bar-* (widget.css, .wrap)
 // porte l'écart pour tous les écrans à la fois (concepteur, répondant, départ), puisqu'ils
@@ -287,7 +293,13 @@ $('themeToggle').addEventListener('click', () => {
     // le formulaire gardé comme ouvert avant le rechargement (GFS_OPEN_ROW_KEY). resolveMyDefinition
     // (self.id) reste le repli hors GFS, et dans GFS tant qu'aucun des deux n'a encore rien dit.
     let opened = false;
-    const wanted = GfsLink.opening();
+    // Consigne GFS 046 : un cadre refait par « Recharger la page » (reload.js) rouvre ce que l'éditeur montrait - le formulaire gardé sous GFS_OPEN_ROW_KEY, sinon le brouillon d'un
+    // modèle, sinon l'écran de départ -, jamais l'ouverture du tout premier clic : un GFS dont le manifeste ne déclare pas `ouverture.rechargement` rend celle-là, et rouvrirait un
+    // formulaire d'avant. Avec la déclaration, GFS rend `{ fichier: null, raison: 'rechargement' }` (même chemin). Le repère se lit une fois et s'efface.
+    const rawOpening = GfsLink.opening();
+    const reloaded = GfsLink.hosted && (rawOpening?.raison === 'rechargement' || GfsLink.storageGet(GFS_RELOAD_KEY) === '1');
+    if (GfsLink.hosted && GfsLink.storageGet(GFS_RELOAD_KEY) !== null) GfsLink.storageSet(GFS_RELOAD_KEY, null);
+    const wanted = reloaded ? null : rawOpening;
     // « Nouveau » (raison 'nouveau', consigne GFS 012, point 4) décide avant même fichier/storedRow
     // : sans ce test, fichier null ne faisait qu'échouer le premier `if` ci-dessous, puis le
     // formulaire gardé ouvert (storedRow) ou resolveMyDefinition() rouvraient silencieusement un
@@ -322,6 +334,9 @@ $('themeToggle').addEventListener('click', () => {
       // Le modèle demandé se montre sur l'écran de départ ; un modèle inconnu ne se remplace par rien (le cadre
       // est déjà ouvert, GFS n'attend pas de réponse ici) : l'écran de départ le dit, c'est tout.
       if (isModel && screen !== 'fill' && !showModelPanel(wanted.modele?.id)) showStartNotice(I18n.t('form.model.unknown'));
+      // Consigne GFS 045 : une ouverture sans consigne (cadre rechargé, app rouverte) retrouve le modèle que la personne avait commencé, avec le nom de table tapé.
+      // Un « Nouveau » demandé, lui, montre les choix de départ, qui proposent de reprendre ce brouillon ou de l'abandonner (renderModelDraftNotice).
+      else if (!isNew && !opened && GfsLink.hosted && screen !== 'fill') restoreModelDraft();
     }
   });
 })();

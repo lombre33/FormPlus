@@ -194,9 +194,10 @@ export function renderGuide() {
   // Hébergé par GFS, un lien s'ouvrirait dans un onglet qui hérite du bac à sable de GFS : Grist n'y
   // marcherait pas. On donne alors l'adresse à copier (le presse-papiers, lui, s'écrit), à coller
   // dans un onglet ordinaire - cet onglet-ci, avec le guide, reste ouvert.
-  const open = !G.pageUrl ? `<p class="muted guide-noLink">${t('form.guide.s2.noLink')}</p>`
-    : G.hosted ? `<button type="button" class="primary" id="guide-copy" data-guide="copy">${t('form.guide.s2.copy')}</button>`
-    : `<a class="guide-open" id="guide-open" data-guide="open" href="${esc(G.pageUrl)}" target="_blank" rel="noopener">${t('form.guide.s2.open')} ↗</a>`;
+  const pageButton = (primary) => (!G.pageUrl ? `<p class="muted guide-noLink">${t('form.guide.s2.noLink')}</p>`
+    : G.hosted ? `<button type="button"${primary ? ' class="primary"' : ''} id="guide-copy" data-guide="copy">${t('form.guide.s2.copy')}</button>`
+    : `<a class="guide-open" id="guide-open" data-guide="open" href="${esc(G.pageUrl)}" target="_blank" rel="noopener">${t('form.guide.s2.open')} ↗</a>`);
+  const open = pageButton(true);
   const side = `<div class="guide-pic guide-side" aria-hidden="true"><span class="sk"></span><span class="sk"></span><span class="sk short"></span><span class="you-row"><span class="you">${page}</span><em>${t('form.guide.s2.here')}</em></span></div>`;
   // Un formulaire construit avant sa publication peut avoir des questions qui écrivent dans d'autres tables ou
   // lisent d'autres listes : la publication ouvre aussi celles-là (même clé), la phrase le dit avant le clic.
@@ -251,6 +252,7 @@ export function renderGuide() {
         <button type="button" id="guide-go" class="primary" data-guide="go">${t('form.guide.s3.goBtn')}</button>
       </div>
       <p class="muted">${t('form.guide.s3.hint')}</p>
+      <div class="guide-row guide-reopen"><span class="muted">${t('form.guide.s3.reopen')}</span> ${pageButton(false)}</div>
     </div>`;
 
   const li = (n, title, doneTitle, body) => `<li class="guide-step ${stepClass(n, current)}"${n === current ? ' aria-current="step"' : ''}>

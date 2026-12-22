@@ -13,7 +13,7 @@ import {
   questionSummary, conditionSourceCandidates, renderCardBody, saveQuestionFromCard,
   customizeNativeField, resetQuestions, createEmptyForm, populateFormPicker, generate, saveConfig,
   renderQuestionList, showEditorTab, showConfig, loadResponsesSummary, setScratchMode, showStartView,
-  refreshLinkBanner, showModelPanel, showStartNotice, fillAppearanceFields, setNativeAcceptFromUrl,
+  refreshLinkBanner, showModelPanel, showStartNotice, fillAppearanceFields, setNativeAcceptFromUrl, restoreModelDraft, renderModelDraftNotice,
 } from './config-editor.js';
 import {
   readPrefillParams, paramValues, coerceText, coerceNumber, coerceBool, coerceDate, coerceDateTime, matchOption, nativePrefill, questionPrefill,
@@ -42,6 +42,8 @@ import { KIND_TO_GRIST_TYPE } from './grist-meta.js';
 import { state } from './state.js';
 import { imageBlockHtml, blobToResizedDataUrl, safeImageDataUrl, LOGO_IMAGE_OPTIONS, IMAGE_MAX_DATA_URL_BYTES } from './image-block.js';
 import { createEditorAutosave, editorAutosave } from './editor-autosave.js';
+import { createModelDraft, modelDraft, MODEL_DRAFT_PREFIX } from './model-draft.js';
+import { createReloader, reloadButtonHtml, GFS_RELOAD_KEY } from './reload.js';
 
 // PNG 1x1 transparent minimal (67 octets), utilisé comme pièce jointe/image collée de test dans
 // plusieurs suites ci-dessous : jamais un vrai fichier à charger, juste assez pour que
@@ -2699,6 +2701,9 @@ export async function runTests() {
     $('start-panel-guide').querySelector('[data-guide="opened"]').click();
     await new Promise(r => setTimeout(r, 20));
     assert('étape 3 : le champ de collage', !!$('guide-link'));
+    // Consigne GFS 046 (impasse n° 3) : la page à rouvrir reste proposée à l'étape 3, là où « Ouvrez cette page dans Grist » renvoie la personne.
+    const reopen = $('start-panel-guide').querySelector('.guide-reopen');
+    assert('étape 3 : la page à rouvrir est proposée à côté du champ de collage', !!reopen && reopen.textContent.includes(I18n.t('form.guide.s3.reopen')) && (!!reopen.querySelector('[data-guide="open"], [data-guide="copy"]') || reopen.textContent.includes(I18n.t('form.guide.s2.noLink'))));
     // 3. Un lien d'une AUTRE page est refusé.
     await submitGuideLink('https://grist.example.com/o/team/forms/GOODKEY/99');
     assertEqual('lien d’un autre formulaire : refus clair', $('guide-msg').innerHTML, `<span class="err">${I18n.t('form.editor.attach.wrongPage')}</span>`);
@@ -5118,6 +5123,16 @@ export async function runTests() {
     try { await writeByNames(() => [['AddRecord', 'FormPlus_Forms_bis', null, {}]]); } catch (e) { message = e.message; }
     doc.grist.docApi.fetchTable = restoreFetch;
     assert('un second « introuvable » : « Rechargez la page », rien d\'écrit de plus', message === I18n.t('form.names.reload') || /KeyError/.test(message || ''));
+    // Consigne GFS 046 : l'erreur « Rechargez la page » le dit (reloadPage) pour que l'écran pose son bouton ; une autre erreur de Grist ne le dit pas.
+    // Le document porte les noms d'avant alors que l'app croit aux anglais : la relecture CHANGE les noms (un autre onglet vient de renommer), la nouvelle tentative échoue encore.
+    const doc2 = legacyDoc(); window.grist = doc2.grist; resetNames();
+    let flagged = null, other = null;
+    try { await writeByNames(() => [['AddRecord', 'Table_qui_n_existe_pas', null, {}]]); } catch (e) { flagged = e; }
+    resetNames(); // les noms n'ont pas changé à la relecture : l'erreur de Grist, telle quelle
+    const doc3 = makeNamedDoc({ FormPlus_Forms: { columns: ENGLISH_FORM_COLUMNS, rows: [] } }); window.grist = doc3.grist;
+    try { await writeByNames(() => [['AddRecord', 'Table_qui_n_existe_pas', null, {}]]); } catch (e) { other = e; }
+    assert('« Rechargez la page » porte reloadPage', !!flagged && flagged.message === I18n.t('form.names.reload') && flagged.reloadPage === true, flagged && flagged.message);
+    assert('une autre erreur de Grist ne le porte pas', !!other && !other.reloadPage);
   });
 
   await group('ensureFormulairesTable / ensureRespondentProbeTable : un document sans table de Form+ crée l\'anglaise (avec l\'accord), jamais la française', async () => {
@@ -5696,6 +5711,127 @@ export async function runTests() {
       window.fetch = fetchAvantSansLien;
       resetEditeur();
     }
+  });
+
+  // ───────────────────────── Consigne GFS 045 : « Depuis un modèle » n'écrit rien avant « Créer ce formulaire », mais ce qu'on tape ne se perd pas (model-draft.js) ─────────────────────────
+  const magasinDeTest = () => {
+    const m = new Map();
+    return { m, storageGet: (k) => (m.has(k) ? m.get(k) : null), storageSet: (k, v) => { if (v === null) m.delete(k); else m.set(k, v); return true; } };
+  };
+  const brouillonDe = (store, id) => { try { return JSON.parse(store.storageGet(`${MODEL_DRAFT_PREFIX}${id}`) || 'null'); } catch (e) { return undefined; } };
+
+  await group('model-draft : le nom de table tapé est gardé dès le premier caractère, puis 800 ms après la dernière frappe, modèle par modèle', async () => {
+    const [a, b] = [MODELS[0].id, MODELS[1].id];
+    { const clock = horlogeDeTest(); const store = magasinDeTest(); const d = createModelDraft({ store, clock });
+      d.touch(a, 'I');
+      await clock.advance(0);
+      assertEqual('le tout premier caractère est écrit tout de suite', brouillonDe(store, a).table, 'I');
+      d.touch(a, 'In'); d.touch(a, 'Ins');
+      await clock.advance(799);
+      assertEqual('les frappes suivantes se groupent : rien de plus avant 800 ms', brouillonDe(store, a).table, 'I');
+      assertEqual('…mais la lecture voit déjà la frappe la plus récente', d.read(a).table, 'Ins');
+      await clock.advance(1);
+      assertEqual('écrit 800 ms après la dernière', brouillonDe(store, a).table, 'Ins');
+      d.touch(b, 'R');
+      await clock.advance(0);
+      assertEqual('un autre modèle : son premier caractère est écrit tout de suite', brouillonDe(store, b).table, 'R');
+      assertEqual('…sans toucher à ce que le premier modèle gardait', brouillonDe(store, a).table, 'Ins');
+      assertEqual('la clé est à Form+, une par modèle (contrats 5.3 : 64 signes, A-Z a-z 0-9 _ . : -)', [...store.m.keys()].every(k => k.length <= 64 && /^[A-Za-z0-9_.:-]+$/.test(k)) && store.m.size === 2, true);
+      assertEqual('le plus récent est proposé quand on ne dit pas le modèle', d.read().model, b);
+      assertEqual('… et pas l’autre', d.read(a).table, 'Ins'); }
+    { const clock = horlogeDeTest(); const store = magasinDeTest(); const d = createModelDraft({ store, clock });
+      d.touch(a, 'Inscriptions');
+      const ecrit = await d.flush();
+      assertEqual('flush écrit tout de suite (la réponse à « fermer » de GFS) et rend vrai', [ecrit, brouillonDe(store, a).table, d.dirty], [true, 'Inscriptions', false]); }
+    { const clock = horlogeDeTest(); const store = magasinDeTest(); const d = createModelDraft({ store, clock });
+      d.touch(a, 'Inscriptions'); d.touch(b, 'Reservations'); await d.flush();
+      await d.clear(a);
+      assertEqual('« Abandonner » / « Créer » efface ce modèle, et lui seul', [store.storageGet(`${MODEL_DRAFT_PREFIX}${a}`), d.read(a), d.read(b).table], [null, null, 'Reservations']);
+      d.touch(a, 'N'); await clock.advance(0);
+      assertEqual('un nouveau brouillon du même modèle repart de zéro : premier caractère écrit tout de suite', brouillonDe(store, a).table, 'N'); }
+    { const store = magasinDeTest(); const d = createModelDraft({ store, clock: horlogeDeTest() });
+      store.storageSet(`${MODEL_DRAFT_PREFIX}${a}`, JSON.stringify({ table: '   ', at: 1 }));
+      store.storageSet(`${MODEL_DRAFT_PREFIX}${b}`, 'pas du JSON');
+      store.storageSet(`${MODEL_DRAFT_PREFIX}modele-qui-n-existe-pas`, JSON.stringify({ table: 'Reste', at: 9 }));
+      assertEqual('un nom de table vide, une valeur illisible, un modèle inconnu : rien à reprendre', [d.read(a), d.read(b), d.read('modele-qui-n-existe-pas'), d.read()], [null, null, null, null]);
+      assertEqual('…et rien n’est effacé pour autant', store.m.size, 3); }
+    { const clock = horlogeDeTest(); const store = magasinDeTest(); const d = createModelDraft({ store, clock });
+      d.touch(a, 'x'.repeat(500)); await d.flush();
+      assertEqual('un nom démesuré est tronqué (le stockage de GFS a un quota)', brouillonDe(store, a).table.length, 200);
+      d.touch('modele-qui-n-existe-pas', 'Perdu'); await d.flush();
+      assertEqual('un modèle inconnu ne laisse rien', store.m.size, 1); }
+  });
+
+  await group('modèles : ce qu’on tape dans le panneau est gardé sans rien écrire dans le document, revient, et ne s’efface que par « Abandonner » ou la création', async () => {
+    const { grist, calls } = makeGristStub({ fetchTable: () => ({}) });
+    window.grist = grist;
+    const m = MODELS[0];
+    await modelDraft.clear(m.id);
+    try {
+      showStartView('choices');
+      assert('aucun brouillon : l’écran de départ ne propose rien', $('start-draft').classList.contains('hidden'));
+      assertEqual('rien à reprendre : restoreModelDraft ne montre rien', restoreModelDraft(), false);
+      showModelPanel(m.id);
+      const champ = $('modelTable');
+      champ.value = 'Inscriptions 2027'; champ.dispatchEvent(new Event('input', { bubbles: true }));
+      assertEqual('le nom tapé est gardé tout de suite (lu avant même qu’il soit écrit)', modelDraft.read(m.id), { model: m.id, table: 'Inscriptions 2027' });
+      assert('le panneau dit que ce qu’on tape est gardé', $('start-panel-model').textContent.includes(I18n.t('form.model.draftKept')));
+      await modelDraft.flush();
+      assertEqual('aucune écriture ni lecture dans le document pour l’avoir gardé', calls.length, 0);
+      // Le cadre est refait : le panneau se rouvre sur le nom tapé, pas sur celui du modèle.
+      showStartView('choices');
+      assertEqual('retour aux choix de départ : le brouillon est proposé, pas perdu', [$('start-draft').classList.contains('hidden'), $('start-draft').textContent.includes('Inscriptions 2027'), $('start-draft').textContent.includes(pick(m.nom, I18n.language))], [false, true, true]);
+      assert('…avec « Reprendre » et « Abandonner »', !!$('start-draft').querySelector('[data-draft="resume"]') && !!$('start-draft').querySelector('[data-draft="discard"]'));
+      assertEqual('restoreModelDraft rouvre le panneau du modèle', [restoreModelDraft(), state.startView, $('modelTable').value], [true, 'model', 'Inscriptions 2027']);
+      showStartView('choices');
+      $('start-draft').querySelector('[data-draft="resume"]').click();
+      assertEqual('« Reprendre » rouvre le panneau sur le nom tapé', [state.startView, $('modelTable').value], ['model', 'Inscriptions 2027']);
+      assertEqual('le même modèle rouvert (GFS, « Depuis un modèle ») reprend son nom tapé', (showModelPanel(m.id), $('modelTable').value), 'Inscriptions 2027');
+      assertEqual('un autre modèle garde le sien, pas celui-là', (showModelPanel(MODELS[1].id), $('modelTable').value), pick(MODELS[1].table, I18n.language));
+      // Un guide de publication repris ou un formulaire ouvert passe devant : le brouillon ne les recouvre jamais.
+      state.startView = 'guide';
+      assertEqual('un autre écran de départ affiché (le guide repris) : rien ne passe devant lui', restoreModelDraft(), false);
+      showStartView('choices');
+      $('step1').classList.add('hidden');
+      assertEqual('un formulaire déjà ouvert : rien ne passe devant lui', restoreModelDraft(), false);
+      $('step1').classList.remove('hidden');
+      // « Abandonner » dit : le brouillon s'efface, et lui seul.
+      showStartView('choices');
+      $('start-draft').querySelector('[data-draft="discard"]').click();
+      await tick();
+      assertEqual('« Abandonner » efface le brouillon', [modelDraft.read(m.id), $('start-draft').classList.contains('hidden')], [null, true]);
+      assertEqual('…et le panneau repart du nom proposé par le modèle', (showModelPanel(m.id), $('modelTable').value), pick(m.table, I18n.language));
+      assertEqual('aucune écriture dans le document, du début à la fin', calls.length, 0);
+    } finally { await modelDraft.clear(m.id); showStartView('choices'); }
+  });
+
+  // ───────────────────────── Consigne GFS 046 : « Recharger la page » (reload.js) ─────────────────────────
+  await group('reload : GfsLink.reload() dans GFS, location.reload() ailleurs, la même question de départ avant', async () => {
+    const gfsDeTest = (reponse) => {
+      const g = { hosted: true, storage: new Map(), appels: 0, sets: [] };
+      g.storageSet = (k, v) => { g.sets.push([k, v]); if (v === null) g.storage.delete(k); else g.storage.set(k, v); return true; };
+      g.storageGet = (k) => (g.storage.has(k) ? g.storage.get(k) : null);
+      g.reload = async () => { g.appels++; g.vuPendant = g.storageGet(GFS_RELOAD_KEY); return reponse(); };
+      return g;
+    };
+    assert('le bouton porte son repère et son texte', reloadButtonHtml().includes('data-reload-app') && reloadButtonHtml().includes(I18n.t('form.names.reloadBtn')));
+    { const gfs = gfsDeTest(async () => false); let recharge = 0, questions = 0;
+      const reloadApp = createReloader({ gfs, leave: async () => { questions++; return true; }, reload: () => { recharge++; } });
+      assertEqual('dans GFS : l’appel du kit, « la personne reste » (faux) : rien ne bouge', [await reloadApp(), gfs.appels, recharge, questions], [false, 1, 0, 0]);
+      assertEqual('le repère « cadre rechargé » est posé pendant l’appel, retiré ensuite', [gfs.vuPendant, gfs.storageGet(GFS_RELOAD_KEY)], ['1', null]); }
+    { const gfs = gfsDeTest(async () => { const e = new Error('GFS_INCONNU'); e.code = 'GFS_INCONNU'; throw e; }); let recharge = 0, questions = 0;
+      const reloadApp = createReloader({ gfs, leave: async () => { questions++; return true; }, reload: () => { recharge++; } });
+      assertEqual('un GFS d’avant (GFS_INCONNU) : la question de départ, puis location.reload()', [await reloadApp(), questions, recharge, gfs.storageGet(GFS_RELOAD_KEY)], [true, 1, 1, null]); }
+    { const gfs = gfsDeTest(async () => { throw new Error('refusé'); }); let recharge = 0;
+      const reloadApp = createReloader({ gfs, leave: async () => false, reload: () => { recharge++; } });
+      assertEqual('…et si la personne refuse de quitter, rien n’est rechargé', [await reloadApp(), recharge], [false, 0]); }
+    { const gfs = { hosted: false, storageSet: () => { throw new Error('jamais'); } }; let recharge = 0, questions = 0;
+      const reloadApp = createReloader({ gfs, leave: async () => { questions++; return true; }, reload: () => { recharge++; } });
+      assertEqual('hors de GFS : la question de départ, puis location.reload(), aucun appel du kit', [await reloadApp(), questions, recharge], [true, 1, 1]); }
+    { const gfs = gfsDeTest(() => new Promise(r => setTimeout(() => r(false), 30)));
+      const reloadApp = createReloader({ gfs, leave: async () => true, reload: () => {} });
+      const premier = reloadApp(); const second = await reloadApp(); await premier;
+      assertEqual('deux clics de suite : un seul rechargement demandé', [second, gfs.appels], [false, 1]); }
   });
 
   namesPort.isOwner = savedIsOwner; resetNames();

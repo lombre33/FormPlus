@@ -25,6 +25,8 @@ import { findModel, pick, modelColumns, buildQuestions, answerCount } from './te
 import { PREFILLABLE_KINDS, isNativePrefillable, uniqueParamName, sanitizeParamName } from './prefill.js';
 import { takenParamNames, setKnownNativeParams, markNativeParam, loadPrefillBuilder, refreshPrefillBuilder } from './prefill-builder.js';
 import { editorAutosave } from './editor-autosave.js';
+import { modelDraft } from './model-draft.js';
+import { reloadButtonHtml } from './reload.js';
 
 // ───────────────────────── Configuration (concepteur) ─────────────────────────
 // Exactement 2 façons de commencer, jamais plus :
@@ -43,7 +45,16 @@ import { editorAutosave } from './editor-autosave.js';
 function saveMsg(el, persisted, okText) {
   el.innerHTML = persisted
     ? `<span class="ok">${okText}</span>`
-    : `<span class="err">${okText}${I18n.t('form.editor.notPersistedSuffix')}</span>`;
+    : notSavedHtml(okText, 'form.editor.notPersistedSuffix');
+}
+
+// Consigne GFS 046 : quand l'écriture a échoué parce que les noms des tables du document ont changé ailleurs (grist-meta.js writeByNames : « Rechargez la page »), c'est CETTE
+// phrase que la personne reçoit, avec son bouton - pas « cliquez sur Enregistrer dans la barre du widget », qui ne réglerait rien. Elle reste dite tant qu'aucun enregistrement n'a
+// réussi (un échec suivant, d'une autre sorte, ne la remplace pas : la page à recharger est toujours la bonne réponse). Sinon, le message d'avant : `prefix` puis le texte de `fallbackKey`.
+let saveNeedsReload = false;
+function notSavedHtml(prefix, fallbackKey) {
+  if (saveNeedsReload) return `<span class="err">${I18n.t('form.names.reload')} ${reloadButtonHtml()}</span>`;
+  return `<span class="err">${prefix}${I18n.t(fallbackKey)}</span>`;
 }
 
 // Libellé affiché d'un type de question (voir kinds.js : KINDS ne garde que id/icon, le texte
@@ -112,7 +123,8 @@ export async function saveConfig(publicUrl, widgetPage) {
           await ensureRespondentDefinitionField(state.mainTableIdCache, saved.vsId, JSON.stringify(saved));
         }
         persisted = true;
-      } catch (e) { console.warn('[FormPlus] enregistrement refusé', e); }
+        saveNeedsReload = false;
+      } catch (e) { if (e && e.reloadPage) saveNeedsReload = true; console.warn('[FormPlus] enregistrement refusé', e); }
     }
     state.options = saved;
     try { refreshPrefillBuilder(); } catch (e) { /* le générateur de lien n'est qu'un confort : jamais une raison de refuser un enregistrement */ }
@@ -260,7 +272,7 @@ async function prepareForm({ sourceVsId, pastedLink, msg, published = true, seed
   const dupNote = isSameSource ? '' : I18n.t('form.editor.dupNote');
   msg.innerHTML = persisted
     ? `<span class="ok">${dupNote}${I18n.t('form.editor.configSavedDoc')}</span>`
-    : `<span class="err">${dupNote}${I18n.t('form.editor.configSessionOnly')}</span>`;
+    : notSavedHtml(dupNote, 'form.editor.configSessionOnly');
   $('public-url').textContent = publicUrl || '';
   $('qrPanel').classList.add('hidden'); // évite d'afficher un QR code périmé après une nouvelle adresse
   if (!self && ambiguous) {
@@ -383,7 +395,7 @@ export async function attachLink(raw, msg) {
   $('qrPanel').classList.add('hidden');
   msg.innerHTML = persisted
     ? `<span class="ok">${I18n.t('form.editor.configSavedDoc')}</span>`
-    : `<span class="err">${I18n.t('form.editor.configSessionOnly')}</span>`;
+    : notSavedHtml('', 'form.editor.configSessionOnly');
   return true;
 }
 
@@ -524,6 +536,7 @@ const START_VIEWS = { choices: 'start-choices', existing: 'start-panel-existing'
 export function showStartView(view) {
   state.startView = view;
   Object.entries(START_VIEWS).forEach(([v, id]) => $(id).classList.toggle('hidden', v !== view));
+  if (view === 'choices') renderModelDraftNotice();
 }
 $('step1').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-startgo]');
@@ -635,6 +648,8 @@ export function showModelPanel(id) {
   currentModelId = model.id;
   const lang = I18n.language;
   const t = (k, v) => I18n.t(k, v);
+  // Consigne GFS 045 : le nom de table que la personne avait déjà tapé pour ce modèle (gardé chez GFS, model-draft.js) revient à la place du nom proposé.
+  const draft = modelDraft.read(model.id);
   const rows = model.questions.map((q) => {
     const label = esc(pick(q.label, lang));
     if (q.kind === 'section') return `<li class="model-section">${label}</li>`;
@@ -649,9 +664,9 @@ export function showModelPanel(id) {
     <h3 class="model-sub">${t('form.model.questionsTitle', { n: answerCount(model) })}</h3>
     <ul class="model-list">${rows}</ul>
     <label for="modelTable">${t('form.model.tableLabel')}</label>
-    <input id="modelTable" type="text" value="${esc(pick(model.table, lang))}" autocomplete="off">
+    <input id="modelTable" type="text" value="${esc(draft ? draft.table : pick(model.table, lang))}" autocomplete="off">
     <p class="muted" style="margin-top:4px">${t('form.model.tableHint')}</p>
-    <p class="muted">${t('form.model.nothingYet')}</p>
+    <p class="muted">${t('form.model.nothingYet')} ${t('form.model.draftKept')}</p>
     <button id="modelCreate" type="button" class="primary" data-model="create">${t('form.model.createBtn')}</button>
     <p id="model-msg" class="muted" role="status" aria-live="polite"></p>`;
   showStartView('model');
@@ -666,6 +681,39 @@ $('start-panel-model').addEventListener('click', (e) => {
 $('start-panel-model').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'modelTable') createFormFromModel();
 });
+// Consigne GFS 045 : ce que la personne tape (le nom de la table des réponses) est gardé dès le premier caractère, sans rien écrire dans le document.
+$('start-panel-model').addEventListener('input', (e) => {
+  if (e.target.id === 'modelTable' && currentModelId) modelDraft.touch(currentModelId, e.target.value);
+});
+
+// Un brouillon de modèle qu'on ne voit pas encore (la personne est revenue aux choix de départ, ou GFS ouvre un « Nouveau ») : l'écran de départ le dit et propose de le
+// reprendre ou de l'abandonner (consigne GFS 045). Rien d'autre ne l'efface (model-draft.js).
+export function renderModelDraftNotice() {
+  const el = $('start-draft');
+  const draft = modelDraft.read();
+  const model = draft && findModel(draft.model);
+  el.classList.toggle('hidden', !model);
+  if (!model) { el.innerHTML = ''; return; }
+  const t = (k, v) => I18n.t(k, v);
+  el.innerHTML = `<span>${t('form.model.draftNotice', { name: esc(pick(model.nom, I18n.language)), table: esc(draft.table) })}</span>
+    <span class="start-draft-actions"><button type="button" class="qf-link" data-draft="resume">${t('form.model.draftResume')}</button>
+    <button type="button" class="qf-link" data-draft="discard">${t('form.model.draftDiscard')}</button></span>`;
+}
+$('start-draft').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-draft]');
+  const draft = el && modelDraft.read();
+  if (!draft) return;
+  if (el.dataset.draft === 'resume') showModelPanel(draft.model);
+  else { modelDraft.clear(draft.model); renderModelDraftNotice(); }
+});
+
+// Rouvre le panneau du modèle que la personne avait commencé (cadre rechargé, app rouverte sans consigne : main.js). Faux quand il n'y a pas de brouillon, ou que
+// l'écran de départ n'est pas celui qui s'affiche (un formulaire ouvert, le guide de publication repris : rien ne passe devant eux).
+export function restoreModelDraft() {
+  if (state.startView !== 'choices' || $('step1').classList.contains('hidden')) return false;
+  const draft = modelDraft.read();
+  return draft ? showModelPanel(draft.model) : false;
+}
 
 // Le geste : crée la table des réponses (une colonne par question, dans le type que Form+ lui donne), le formulaire
 // natif sur une page neuve, puis construit le formulaire de Form+ dessus SANS lien (comme « Construire le formulaire
@@ -700,6 +748,7 @@ export async function createFormFromModel() {
     await buildWithoutLink({ sourceVsId: sectionId, published: false, msgEl: msg, seed: () => seedFromModel(model, tableId, lang) });
     if (state.options?.sourceVsId !== sectionId || state.currentFormSection?.id !== state.options?.vsId) return; // la préparation n'a pas abouti : elle a dit pourquoi dans `msg`
     state.expandedId = null; // l'éditeur est déjà affiché sur l'onglet Questions par prepareForm
+    modelDraft.clear(model.id); // le formulaire existe : le nom tapé a servi (consigne GFS 045)
     saveMsg($('import-msg'), !msg.querySelector('.err'), I18n.t('form.model.created', { name: pick(model.nom, lang), n: answerCount(model), table: tableId }));
   } catch (e) {
     msg.innerHTML = `<span class="err">${I18n.t('form.model.failed', { message: esc(e.message) })}</span>`;

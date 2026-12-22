@@ -35,7 +35,9 @@ const SHOTS = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'formplus
 const info = JSON.parse(fs.readFileSync(path.join(STATE_DIR, 'grist-test-doc.json'), 'utf8'));
 const GRIST = `http://localhost:${GRIST_PORT}`;
 const DOC_URL = `${GRIST}/o/${info.org}/${info.docId}`;
-const KIT_VERSION = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', 'kit', 'package.json'), 'utf8')).version;
+// La version que le relais DIT est la constante du kit (`js/violations-message.js`), pas son `package.json` : le kit 0.49.0
+// porte encore `KIT_VERSION = '0.48.0'` (corrigé dans le kit dès la 0.50.0), et ce contrôle mesure ce que le cadre envoie.
+const KIT_VERSION = /KIT_VERSION\s*=\s*'([^']+)'/.exec(fs.readFileSync(path.resolve(__dirname, '..', '..', 'kit', 'js', 'violations-message.js'), 'utf8'))[1];
 fs.mkdirSync(SHOTS, { recursive: true });
 
 let failed = 0;

@@ -135,6 +135,7 @@
   .guide-later p { margin: 0; flex: 1 1 260px; color: var(--text-muted); font-size: .88rem; }
   /* Bandeau de rappel en haut de l'éditeur (formulaire pas publié / lien pas collé) et note d'aperçu. */
   .nolink-banner { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; border: var(--bw, 1px) solid var(--accent-soft-border); background: var(--accent-soft); border-radius: var(--radius); }
+  .start-draft-actions { display: flex; gap: 12px; flex-wrap: wrap; }
   .nolink-banner.ok { border-color: var(--good-soft-border); background: var(--good-soft); }
   .nolink-text { flex: 1 1 280px; min-width: 0; font-size: .9rem; line-height: 1.4; }
   .pv-preview-note { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border: var(--bw, 1px) solid var(--accent-soft-border); background: var(--accent-soft); border-radius: var(--radius); font-size: .88rem; }

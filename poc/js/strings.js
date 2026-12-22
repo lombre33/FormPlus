@@ -301,6 +301,8 @@ export const STRINGS = {
     fr: 'Revenez ici et collez le lien avec Ctrl+V.',
     en: 'Come back here and paste the link with Ctrl+V.',
   },
+  // Consigne GFS 046 (ligne 3 de la liste d'impasses) : la page à rouvrir reste proposée à l'étape 3, là où le lien refusé renvoie vers Grist.
+  'form.guide.s3.reopen': { fr: 'Le lien est refusé ? Rouvrez la page dans Grist :', en: 'The link is refused? Open the page in Grist again:' },
   'form.guide.s3.placeholder': { fr: 'Collez le lien ici', en: 'Paste the link here' },
   'form.guide.s3.aria': { fr: 'Lien du formulaire', en: 'Form link' },
   'form.guide.s3.goBtn': { fr: 'Continuer', en: 'Continue' },
@@ -581,6 +583,8 @@ export const STRINGS = {
     fr: 'Les noms des tables de ce document viennent de changer (un autre onglet ou une autre personne les a mis à jour). Rechargez la page.',
     en: 'The names of this document\'s tables have just changed (another tab or another person updated them). Reload the page.',
   },
+  // Consigne GFS 046 : le bouton à côté de la phrase ci-dessus (reload.js : GfsLink.reload() dans GFS, location.reload() ailleurs).
+  'form.names.reloadBtn': { fr: 'Recharger la page', en: 'Reload the page' },
   'form.editor.defaultFormulaireName': { fr: 'Formulaire sans titre', en: 'Untitled form' },
 
   // ───────────────────────── respond.js : écran du répondant ─────────────────────────
@@ -667,6 +671,17 @@ export const STRINGS = {
     fr: 'Rien n’est créé dans votre document tant que vous n’avez pas cliqué sur « Créer ce formulaire ».',
     en: 'Nothing is created in your document until you click “Create this form”.',
   },
+  // Consigne GFS 045 : le nom de table tapé dans le panneau d'un modèle est gardé chez GFS (model-draft.js), rien n'est écrit dans le document.
+  'form.model.draftKept': {
+    fr: 'Le nom que vous tapez est gardé : vous le retrouverez si vous quittez la page ou y revenez plus tard.',
+    en: 'The name you type is kept: you will find it again if you leave the page or come back later.',
+  },
+  'form.model.draftNotice': {
+    fr: 'Vous aviez commencé le modèle « {name} » : la table des réponses s’appellerait « {table} ». Rien n’est encore créé dans votre document.',
+    en: 'You had started the “{name}” template: the answers table would be called “{table}”. Nothing has been created in your document yet.',
+  },
+  'form.model.draftResume': { fr: 'Reprendre', en: 'Resume' },
+  'form.model.draftDiscard': { fr: 'Abandonner', en: 'Discard' },
   'form.model.createBtn': { fr: 'Créer ce formulaire', en: 'Create this form' },
   'form.model.creating': { fr: 'Création du formulaire…', en: 'Creating the form…' },
   'form.model.needTable': { fr: 'Donnez un nom à la table des réponses.', en: 'Give the answers table a name.' },

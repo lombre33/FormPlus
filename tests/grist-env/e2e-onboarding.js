@@ -119,6 +119,9 @@ const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let
   await page.waitForTimeout(400);
   check('après avoir ouvert la page, étape 3', (await w.locator('[aria-current="step"] .guide-num').innerText()) === '3');
   await w.locator('body').screenshot({ path: path.join(SHOTS, '3-guide-etape3.png') });
+  // Consigne GFS 046 (impasse n° 3 de la liste) : à l'étape 3, là où « Ouvrez cette page dans Grist » renvoie la personne, « Ouvrir la page » reste proposé, vers la même page.
+  const hrefStep3 = await w.getAttribute('.guide-reopen #guide-open', 'href').catch(() => null);
+  check('étape 3 : « Ouvrir la page » reste proposé à côté du champ de collage, vers la même page', hrefStep3 === href, String(hrefStep3));
 
   // ─── 4. Partager > Copier le lien, puis Ctrl+V dans le widget ───
   await grist2.getByText('Partager', { exact: true }).first().click();

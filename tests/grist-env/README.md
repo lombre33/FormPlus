@@ -305,6 +305,19 @@ ajoutée puis retirée), jamais d'un indicateur déclaratif. En **mode interne**
 personnes qui ont un accès en écriture y répondent pour de vrai) ; la personne peut le tourner elle-même.
 Écrit un formulaire et une table `Guide…` (une ligne).
 
+## Brouillon d'un modèle et « Recharger la page » (consignes GFS 045 et 046, 22 déc 2026)
+
+`e2e-draft-reload.js` (avec ou sans `FORMPLUS_CSP=1`, même banc) joue, dans un GFS simulé par la page de Grist (`gfs=1`, réponse à
+`contexte` **avec un espace de stockage** : sans lui, `GfsLink.storageSet` ne garde rien ; `stockage.ecrire` relevé et rendu au
+`contexte` suivant ; appels `fermer` et `recharger`), les deux consignes : le nom de table tapé dans le panneau d'un modèle part chez
+GFS dès le premier caractère puis en frappe groupée, sans rien écrire dans le document ; il revient à la réouverture (sans consigne,
+avec la raison `rechargement`, par « Reprendre ») ; « Abandonner » et la création du formulaire l'effacent ; `fermer` pendant la
+frappe l'écrit avant de répondre. Puis un « autre onglet » renomme les tables pendant un enregistrement (une fonction exposée par
+Playwright appelle l'API REST de Grist, deux écritures refusées de suite) : le message dit « Rechargez la page » avec son bouton, le
+clic appelle `recharger` après avoir posé le repère `formplus_reload`, et le cadre refait rouvre le formulaire que l'éditeur montrait,
+avec ou sans la raison `rechargement` (le témoin sans repère rouvre bien celui du premier clic). Le document de test est remis aux
+noms anglais avant le cadre refait (une table aux noms d'avant ferait ouvrir la fenêtre de mise à jour des noms).
+
 ## Toujours enregistré (consigne GFS 043, 10 déc 2026)
 
 `e2e-autosave.js` (avec ou sans `FORMPLUS_CSP=1`, même banc) mesure dans le document ce que la personne tape **sans quitter le
@@ -520,6 +533,7 @@ tester la suite du transport 1 en anonyme.
 - `e2e-test-mode.js` — mode test du concepteur : « obligatoire » ne le bloque pas dans Grist, bloque toujours un visiteur (voir plus haut).
 - `e2e-prefill.js` — préremplir des réponses par l'adresse : cases de l'éditeur, générateur de lien, visiteur anonyme, cas limites (voir plus haut).
 - `e2e-autosave.js` — « toujours enregistré » : la frappe s'écrit sans quitter le champ, `fermer` de GFS écrit d'abord (voir plus haut).
+- `e2e-draft-reload.js` — le brouillon du panneau d'un modèle chez GFS et le bouton « Recharger la page » (voir plus haut).
 - `modeles-captures.js` — les vignettes des modèles (voir plus haut).
 - `start-grist-test.sh` — le script de démarrage.
 - `grist_test_doc.py` — crée/recrée le document de test (appelé par le

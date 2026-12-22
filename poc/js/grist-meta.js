@@ -678,7 +678,8 @@ export async function writeByNames(build) {
     try {
       return await grist.docApi.applyUserActions(build());
     } catch (again) {
-      if (looksLikeMissingName(again)) throw new Error(I18n.t('form.names.reload'));
+      // `reloadPage` : l'écran qui montre cette phrase pose le bouton « Recharger la page » à côté (reload.js, consigne GFS 046).
+      if (looksLikeMissingName(again)) throw Object.assign(new Error(I18n.t('form.names.reload')), { reloadPage: true });
       throw again;
     }
   }
@@ -1005,7 +1006,16 @@ export async function saveFormDefinition(self, saved) {
   state.formRowId = rowId;
   state.formRowVsId = saved.vsId;
   state.formRowTitle = saved.formTitle;
+  rememberOpenRow(rowId);
   return rowId;
+}
+
+// La ligne de FormPlus_Forms que l'éditeur montre, gardée chez GFS (consigne GFS 010, point 4) : un cadre refait (changement de langue, « Recharger la page », consigne 046) n'a plus
+// d'ouverture à donner, ou donne celle du tout premier clic ; c'est cette ligne qui le fait rouvrir CE formulaire (main.js). Posée quand un formulaire est ouvert (openRow) ET quand il
+// vient d'être écrit pour la première fois dans ce cadre (construit d'après un lien, « Construire d'abord », un modèle, une copie) : sans cela, un formulaire créé ici ne se rouvrirait pas.
+export const GFS_OPEN_ROW_KEY = 'formplus_open_row';
+export function rememberOpenRow(rowId) {
+  if (GfsLink.hosted && rowId != null) GfsLink.storageSet(GFS_OPEN_ROW_KEY, String(rowId));
 }
 
 // Les vsId déjà gérés par FormPlus (copies créées par duplicateFormSection) : un ensemble des
