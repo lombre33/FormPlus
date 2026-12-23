@@ -345,6 +345,7 @@
   .qf-required-row { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; margin-top: 2px; border-radius: 6px; color: var(--border-strong); cursor: pointer; }
   .qf-required-row:hover { background: var(--bg); color: var(--text-muted); }
   .qf-required:checked + .req-star { color: var(--accent-ink); }
+  .qf-required:checked + .req-star svg { fill: currentColor; } /* pleine, comme sur la ligne repliée : l'état ne se lit plus à la seule couleur */
 
   /* Conditions combinées (ET/OU) : une ligne par critère, séparateur entre chaque */
   .qf-cond-mode { margin: 4px 0 10px; }

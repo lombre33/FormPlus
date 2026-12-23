@@ -213,7 +213,9 @@ async function main() {
   };
   await sizeFrame();
   await w2.click('[data-etab="questions"]');
-  await w2.evaluate(() => window.scrollTo(0, 0));
+  await w2.locator('#qlist > .qcard').nth(1).locator('.qcard-toggle').click(); // une question ouverte : la légende dit « chaque question se règle sur place »
+  await sleep(700); // l'ouverture fait défiler la page jusqu'à la question
+  await w2.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
   await frameShot('2.png');
 
   await w2.click('[data-etab="responses"]');
