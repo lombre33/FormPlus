@@ -8,7 +8,7 @@
      widget dans son iframe, voir le README). Consigne GFS 037 (règles S1 à S4 du guide des apps,
      1.4) : on part de default-src 'none' et on rouvre seulement ce que la page utilise, chaque
      ouverture est dite avec sa raison dans « Adresses que l'app appelle » de GFS-ETAT.md.
-     - script-src : 'self' (js/, kit/, qrcode.js) ; l'adresse ENTIÈRE de grist-plugin-api.js
+     - script-src : 'self' (js/, kit/) ; l'adresse ENTIÈRE de grist-plugin-api.js
        (plugin-loader.js), pas seulement son origine — repli systématique dès que l'origine qui
        héberge ce widget n'est pas dans sa propre liste blanche (TRUSTED_ORIGINS, qui ne contient
        que docs.getgrist.com aujourd'hui), donc TOUTE instance Grist auto-hébergée (y compris
@@ -22,7 +22,10 @@
        INACTIVE : js/kinds.js, rien ne pose FORMPLUS_ENABLE_MAP) : les deux fichiers de la 1.9.4
        par leur adresse exacte et versionnée chez jsDelivr (le CDN de la suite depuis le 25/11,
        consigne GFS 041), jamais cdn.jsdelivr.net entier (règle S4) ; js/respond.js les charge
-       avec leur empreinte (SRI).
+       avec leur empreinte (SRI). Code QR du lien public (onglet « Paramètres ») : qrcode-generator
+       2.0.4, la bibliothèque de la suite (consigne GFS 049), par son adresse exacte chez jsDelivr,
+       jamais cdn.jsdelivr.net entier (règle S4) ; js/qr.js la charge avec son empreinte (SRI) au
+       premier affichage du code, plus au chargement de la page (elle n'est plus dans le dépôt).
      - style-src : 'self' + la feuille de Leaflet exacte. 'unsafe-inline' reste nécessaire : une
        vingtaine d'attributs style="…" ici et dans les gabarits de js/ (largeurs, affichage) ; GFS
        le note sans le compter contre l'app (règle S4).
@@ -40,7 +43,7 @@
      - form-action 'none' : le <form> du répondant n'est jamais soumis par le navigateur
        (novalidate, submit intercepté, envoi par fetch) ; la redirection d'après envoi passe par
        location.href, que form-action ne concerne pas. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' https://docs.getgrist.com/grist-plugin-api.js https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css; img-src 'self' data: https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/images/; connect-src 'self' https:; font-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' https://docs.getgrist.com/grist-plugin-api.js https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css; img-src 'self' data: https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/images/; connect-src 'self' https:; font-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Form+</title>
 <!-- Consigne GFS 023 : script CLASSIQUE (pas type="module"), avant les feuilles, pour poser
      [data-gfs-pending] avant la première image - voir js/gfs-pending.js. -->
@@ -167,7 +170,8 @@
           </div>
           <div id="qrPanel" class="hidden" style="margin-top:12px">
             <div id="qrCanvas"></div>
-            <div class="row" style="margin-top:10px">
+            <p id="qrMsg" class="muted hidden" role="status"></p>
+            <div class="row hidden" id="qrActions" style="margin-top:10px">
               <button id="qrDownload" type="button" class="gf-btn gf-btn-lg" data-i18n="form.settings.qrDownloadBtn">Télécharger le QR code</button>
             </div>
           </div>
@@ -271,9 +275,6 @@
   </div>
 </div>
 
-<!-- QRCode for JavaScript, Kazuhiko Arase, licence MIT : https://github.com/davidshimjs/qrcodejs -->
-<!-- Hébergé ici (pas de CDN) pour que le widget reste autonome et sans dépendance chargée à distance. -->
-<script src="qrcode.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

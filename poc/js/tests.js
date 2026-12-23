@@ -8,7 +8,8 @@ import { normalizeAmbiance } from '../../kit/js/ambiance-message.js';
 import { paintAmbiance } from '../../kit/js/ambiance-pose.js';
 import { hostContract } from '../../kit/js/host.js';
 import { STRINGS } from './strings.js';
-import { moreHtml } from './ui.js';
+import { moreHtml, grey } from './ui.js';
+import { QR_CDN_URL, QR_CDN_INTEGRITY, QR_SIZE, QR_QUIET_ZONE, qrScriptElement, loadQrLibrary, drawQr } from './qr.js';
 import { KINDS, LAYOUT_KINDS, TABLE_SOURCED_KINDS, FIXED_LIST_KINDS, mapFeatureEnabled, LEAFLET_CDN_URL, LEAFLET_CDN_CSS, LEAFLET_CDN_JS_INTEGRITY, LEAFLET_CDN_CSS_INTEGRITY } from './kinds.js';
 import { applyExtraPrefill, singleValueOf, isAnswered, renderExtraQuestion, renderNativeField, onSubmit, testSkipsRequired, conditionMet, reservationOk, splitIntoPages, wirePages, wireConditions, resolveFormTitle, hasPendingFillAnswers, renderFill, successActions } from './respond.js';
 import {
@@ -324,11 +325,132 @@ export async function runTests() {
     assert('la politique ne nomme plus unpkg.com (consigne GFS 041 : le CDN de la suite est jsDelivr)', !/unpkg\.com/.test(csp), csp);
     assert('les adresses de Leaflet sont chez cdn.jsdelivr.net, version exacte 1.9.4', [LEAFLET_CDN_URL, LEAFLET_CDN_CSS].every((u) => /^https:\/\/cdn\.jsdelivr\.net\/npm\/leaflet@1\.9\.4\/dist\/leaflet\.(js|css)$/.test(u)), `${LEAFLET_CDN_URL} ${LEAFLET_CDN_CSS}`);
     assert('script-src nomme l\'adresse exacte du script de Leaflet (LEAFLET_CDN_URL)', dir['script-src'].includes(LEAFLET_CDN_URL));
+    assert('script-src nomme l\'adresse exacte de qrcode-generator (QR_CDN_URL, consigne GFS 049)', dir['script-src'].includes(QR_CDN_URL));
     assert('style-src nomme l\'adresse exacte de la feuille de Leaflet (LEAFLET_CDN_CSS)', dir['style-src'].includes(LEAFLET_CDN_CSS));
     assert('les empreintes SRI de Leaflet ont la forme sha256-<43 caractères>=', [LEAFLET_CDN_JS_INTEGRITY, LEAFLET_CDN_CSS_INTEGRITY].every((h) => /^sha256-[A-Za-z0-9+/]{43}=$/.test(h)));
     const main = await (await REAL_FETCH('/poc/js/main.js')).text();
     const firstImport = main.split('\n').find((line) => /^import\b/.test(line));
     assertEqual('main.js démarre le relais S8 avant tout autre import (consigne GFS 038)', firstImport, 'import \'../../kit/js/violations-start.js\';');
+  });
+
+  // Consigne GFS 049 (règle 19 (d)) : le code QR vient de qrcode-generator 2.0.4, chargé chez jsDelivr
+  // au premier affichage seulement, avec son empreinte ; poc/qrcode.js (qrcodejs) n'existe plus. La
+  // suite #test reste hors ligne : ici le script n'est jamais vraiment chargé (document.head est
+  // intercepté, la bibliothèque est remplacée par une fausse) ; la vraie, elle, est essayée dans un
+  // vrai Grist par tests/grist-env/e2e-qr.js.
+  await group('Code QR : qrcode-generator 2.0.4 au CDN de la suite, adresse exacte et empreinte, plus de poc/qrcode.js (consigne GFS 049)', async () => {
+    const html = await (await REAL_FETCH('/poc/widget.html')).text();
+    assert('widget.html ne charge plus aucun qrcode.js au démarrage', !/<script[^>]+qrcode/i.test(html));
+    assert('l\'adresse est celle de la 2.0.4, chez cdn.jsdelivr.net, fichier dist/qrcode.js', /^https:\/\/cdn\.jsdelivr\.net\/npm\/qrcode-generator@2\.0\.4\/dist\/qrcode\.js$/.test(QR_CDN_URL), QR_CDN_URL);
+    assert('l\'empreinte SRI est un sha384 (64 caractères base64)', /^sha384-[A-Za-z0-9+/]{64}$/.test(QR_CDN_INTEGRITY), QR_CDN_INTEGRITY);
+    const script = qrScriptElement();
+    assertEqual('le script porte l\'adresse, l\'empreinte et crossorigin="anonymous"', [script.src, script.integrity, script.crossOrigin], [QR_CDN_URL, QR_CDN_INTEGRITY, 'anonymous']);
+    assert('…et n\'est pas posé dans la page tant qu\'on ne le demande pas', !script.isConnected && !document.querySelector(`script[src="${QR_CDN_URL}"]`));
+    assert('le script classique de qrcodejs n\'est pas non plus dans la page', !document.querySelector('script[src$="qrcode.js"]'));
+  });
+
+  await group('Code QR : chargement au premier affichage, une seule fois, un échec n\'est pas mémorisé (consigne GFS 049)', async () => {
+    const realQrcode = window.qrcode; delete window.qrcode;
+    const attached = [];
+    const realAppend = document.head.appendChild;
+    document.head.appendChild = function (el) { if (el.tagName === 'SCRIPT' && el.src === QR_CDN_URL) { attached.push(el); return el; } return realAppend.call(this, el); };
+    try {
+      const first = loadQrLibrary(); const second = loadQrLibrary();
+      assertEqual('un seul script posé, même demandé deux fois pendant le chargement', attached.length, 1);
+      assert('…et les deux demandes attendent le même chargement', first === second);
+      attached[0].onerror();
+      let message = ''; try { await first; } catch (e) { message = e.message; }
+      assert('réseau coupé ou adresse bloquée : la promesse échoue avec un message', /CDN/.test(message), message);
+      const retry = loadQrLibrary();
+      assertEqual('le clic suivant réessaie : un deuxième script est posé', attached.length, 2);
+      const fake = () => ({}); window.qrcode = fake;
+      attached[1].onload();
+      assert('chargé : la promesse rend la fonction qrcode', (await retry) === fake);
+      assert('déjà chargé : plus aucun script, réponse immédiate', (await loadQrLibrary()) === fake && attached.length === 2);
+      delete window.qrcode;
+      const loadedWithoutFunction = loadQrLibrary(); attached[2].onload();
+      let message2 = ''; try { await loadedWithoutFunction; } catch (e) { message2 = e.message; }
+      assert('un fichier chargé qui ne définit pas qrcode est un échec, pas un faux succès', /sans fonction qrcode/.test(message2), message2);
+    } finally {
+      document.head.appendChild = realAppend;
+      if (realQrcode) window.qrcode = realQrcode; else delete window.qrcode;
+    }
+  });
+
+  await group('Code QR : le dessin (canvas de 220 px, bord blanc, noir sur blanc, ligne = y, colonne = x, UTF-8, correction M)', async () => {
+    // Fausse bibliothèque : une grille 21 × 21 dont les modules foncés sont ceux où ligne < colonne (pas symétrique,
+    // donc une transposition ligne/colonne se verrait), et un relevé de ce que drawQr lui demande.
+    const seen = {};
+    const utf8 = function utf8() {}; const byDefault = function byDefault() {};
+    const fake = (typeNumber, level) => {
+      seen.typeNumber = typeNumber; seen.level = level;
+      return { addData(d) { seen.data = d; }, make() { seen.made = true; }, getModuleCount: () => 21, isDark: (row, col) => row < col };
+    };
+    fake.stringToBytesFuncs = { 'default': byDefault, 'UTF-8': utf8 }; fake.stringToBytes = byDefault;
+    const text = 'https://exemple.test/formulaire#form=é';
+    const canvas = drawQr(fake, text);
+    assertEqual('la bibliothèque reçoit : version automatique (0), correction M, le texte, puis make()', [seen.typeNumber, seen.level, seen.data, seen.made], [0, 'M', text, true]);
+    assert('les octets sont encodés en UTF-8 (qrcodejs le faisait ; la bibliothèque, par défaut, perd les accents)', fake.stringToBytes === utf8);
+    assert('c\'est un canvas de 220 × 220', canvas instanceof HTMLCanvasElement && canvas.width === QR_SIZE && canvas.height === QR_SIZE && QR_SIZE === 220, `${canvas.width}x${canvas.height}`);
+    const cell = Math.floor(QR_SIZE / (21 + 2 * QR_QUIET_ZONE)); const origin = Math.floor((QR_SIZE - 21 * cell) / 2);
+    const pixels = canvas.getContext('2d').getImageData(0, 0, QR_SIZE, QR_SIZE).data; // une seule lecture (Chromium avertit au-delà)
+    const rgba = (x, y) => [...pixels.slice((y * QR_SIZE + x) * 4, (y * QR_SIZE + x) * 4 + 4)];
+    const centre = (row, col) => rgba(origin + col * cell + Math.floor(cell / 2), origin + row * cell + Math.floor(cell / 2));
+    assertEqual('un module foncé (ligne 2, colonne 10) est noir pur', centre(2, 10), [0, 0, 0, 255]);
+    assertEqual('…et son symétrique (ligne 10, colonne 2) est blanc pur : ligne = y, colonne = x, rien de transposé', centre(10, 2), [255, 255, 255, 255]);
+    assertEqual('la diagonale (ligne = colonne) n\'est pas foncée', centre(5, 5), [255, 255, 255, 255]);
+    assertEqual('le coin du canvas est blanc, opaque', rgba(0, 0), [255, 255, 255, 255]);
+    assertEqual('le coin opposé aussi', rgba(QR_SIZE - 1, QR_SIZE - 1), [255, 255, 255, 255]);
+    assert('le bord blanc fait au moins 4 modules de large (la norme) de chaque côté', origin >= QR_QUIET_ZONE * cell, `${origin} px pour ${QR_QUIET_ZONE} modules de ${cell} px`);
+    const dark = [...pixels].reduce((n, v, i) => n + (i % 4 === 0 && v === 0 ? 1 : 0), 0);
+    assertEqual('exactement les modules foncés sont noirs (210 modules × cell²), rien d\'autre', dark, 210 * cell * cell);
+    assertEqual('le PNG du téléchargement vient du canvas', canvas.toDataURL('image/png').slice(0, 22), 'data:image/png;base64,');
+  });
+
+  await group('Code QR : le bouton affiche le code, le referme, et dit l\'échec sans rien casser (consigne GFS 049)', async () => {
+    const toggle = $('qrToggle'), panel = $('qrPanel'), holder = $('qrCanvas'), msg = $('qrMsg'), urlBox = $('public-url');
+    const before = { grey: toggle.getAttribute('aria-disabled'), title: toggle.title, hidden: panel.classList.contains('hidden'), url: urlBox.textContent };
+    const realQrcode = window.qrcode; delete window.qrcode;
+    const attached = [];
+    const realAppend = document.head.appendChild;
+    document.head.appendChild = function (el) { if (el.tagName === 'SCRIPT' && el.src === QR_CDN_URL) { attached.push(el); return el; } return realAppend.call(this, el); };
+    try {
+      grey(toggle, ''); // dégrisé : un clic doit agir
+      panel.classList.add('hidden'); urlBox.textContent = 'https://grist.example.com/forms/abc/12';
+      toggle.click(); await tick();
+      assert('le panneau s\'ouvre, le message est caché, le cadre blanc est vide et masqué tant que le script charge', !panel.classList.contains('hidden') && msg.classList.contains('hidden') && holder.childElementCount === 0 && getComputedStyle(holder).display === 'none');
+      assertEqual('le script du CDN est demandé à ce moment-là, une seule fois', attached.length, 1);
+      attached[0].onerror(); await tick(); await tick();
+      assert('échec : le message s\'affiche, en mots, dans la langue de la page', !msg.classList.contains('hidden') && msg.textContent === I18n.t('form.settings.qrLoadError'), msg.textContent);
+      assert('…le cadre reste vide, et « Télécharger » n\'est pas proposé (rien à télécharger)', holder.childElementCount === 0 && $('qrActions').classList.contains('hidden'));
+      toggle.click(); await tick(); // referme
+      assert('un clic referme le panneau', panel.classList.contains('hidden'));
+      const calls = [];
+      const fake = (typeNumber, level) => ({ addData(d) { calls.push([typeNumber, level, d]); }, make() {}, getModuleCount: () => 25, isDark: (r, c) => (r + c) % 2 === 0 });
+      fake.stringToBytesFuncs = {}; window.qrcode = fake;
+      toggle.click(); await tick(); await tick();
+      assertEqual('le deuxième essai (réessai) : plus de script à poser, la fonction est là ; le texte est l\'adresse affichée', calls, [[0, 'M', 'https://grist.example.com/forms/abc/12']]);
+      const canvas = holder.querySelector('canvas');
+      assert('un canvas est dans le cadre, nommé « QR code » pour les lecteurs d\'écran, le message est caché', !!canvas && canvas.getAttribute('aria-label') === I18n.t('form.settings.qrTitle') && msg.classList.contains('hidden') && !$('qrActions').classList.contains('hidden'));
+      // « Télécharger » lit ce canvas en PNG (formplus-qrcode.png)
+      let download = null;
+      const realClick = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { download = { href: this.href.slice(0, 22), name: this.download }; };
+      try { $('qrDownload').click(); } finally { HTMLAnchorElement.prototype.click = realClick; }
+      assertEqual('« Télécharger » donne un PNG nommé formplus-qrcode.png', download, { href: 'data:image/png;base64,', name: 'formplus-qrcode.png' });
+      // Refermer pendant qu'un chargement est en route : rien n'est posé après coup
+      toggle.click(); await tick(); // referme (panneau ouvert)
+      delete window.qrcode; holder.replaceChildren();
+      toggle.click(); await tick(); toggle.click(); await tick(); // ouvre (charge) puis referme aussitôt
+      window.qrcode = fake; attached[attached.length - 1].onload(); await tick(); await tick();
+      assert('refermé avant la fin du chargement : le code n\'apparaît pas dans un panneau fermé', panel.classList.contains('hidden') && holder.childElementCount === 0);
+    } finally {
+      document.head.appendChild = realAppend;
+      if (realQrcode) window.qrcode = realQrcode; else delete window.qrcode;
+      holder.replaceChildren(); msg.classList.add('hidden'); msg.textContent = ''; $('qrActions').classList.add('hidden');
+      panel.classList.toggle('hidden', before.hidden); urlBox.textContent = before.url;
+      grey(toggle, before.grey === 'true' ? before.title : '');
+    }
   });
 
   // Consigne GFS 023 : [data-gfs-pending] posé par poc/js/main.js (un <script type="module">)

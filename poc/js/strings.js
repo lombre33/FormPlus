@@ -86,6 +86,7 @@ export const STRINGS = {
   'form.settings.openBtn': { fr: 'Ouvrir dans un nouvel onglet', en: 'Open in a new tab' },
   'form.settings.doneBtn': { fr: 'Voir le formulaire', en: 'View the form' },
   'form.settings.qrTitle': { fr: 'QR code', en: 'QR code' },
+  'form.settings.qrLoadError': { fr: 'Le code QR n’a pas pu être chargé (réseau coupé ou adresse bloquée). Cliquez de nouveau sur le bouton pour réessayer, ou copiez l’adresse.', en: 'The QR code could not be loaded (network down or address blocked). Click the button again to retry, or copy the address.' },
   'form.settings.qrDownloadBtn': { fr: 'Télécharger le QR code', en: 'Download the QR code' },
 
   // ───────────────────────── widget.html : Apparence et personnalisation ─────────────────────────

@@ -369,6 +369,20 @@ pas à ses cadres) : l'essai suit la phrase et fait Ctrl+V.
 Dans les autres essais, un réglage se touche donc en ouvrant d'abord sa partie : `openPart(w, 'set-appearance')`, `'set-prefill'`
 ou `'set-internal'`.
 
+## Le code QR de l'adresse publique (23 déc 2026, consigne GFS 049)
+
+`e2e-qr.js` (**exige** `FORMPLUS_CSP=1` et `serveur-csp.js`, même banc, 30 s) mesure le code QR de l'onglet Paramètres tel que la
+suite le veut : `qrcode-generator` 2.0.4, chargé chez jsDelivr **au premier affichage seulement**, à l'adresse exacte que nomme la
+politique de `poc/widget.html`, avec son empreinte SRI (sha384). `cdn.jsdelivr.net` n'est pas joignable depuis le navigateur du banc :
+l'essai sert le fichier sous son adresse jsDelivr **à partir des octets du paquet npm** (`npm pack qrcode-generator@2.0.4`, dans le
+dossier `QR_DIST` si on l'a déjà), et vérifie d'abord qu'ils donnent l'empreinte que GFS a calculée. Il contrôle : rien n'est demandé
+avant le clic ; une autre adresse de jsDelivr est refusée par la politique (témoin) ; des octets modifiés sont refusés par le navigateur
+(message « n'a pas pu être chargé », cadre vide, pas de bouton « Télécharger ») ; le clic suivant réessaie et le code s'affiche
+(canvas de 220 px) ; **le code se lit** : jsQR (`npm pack jsqr@1.4.0`, dossier `JSQR_DIST`) redonne l'adresse à diffuser, caractère pour
+caractère, sur le canvas comme sur le PNG téléchargé (`formplus-qrcode.png`), en thème clair comme sombre, noir pur sur blanc pur ;
+une adresse avec des accents se lit aussi (UTF-8) ; aucune violation de politique, aucune erreur de page.
+`NODE_PATH=$(npm root -g) FORMPLUS_CSP=1 node tests/grist-env/e2e-qr.js [dossier_captures]`
+
 ## Préremplir des réponses par l'adresse (4 déc 2026)
 
 `e2e-prefill.js` (avec ou sans `FORMPLUS_CSP=1`, même banc) joue la demande d'Antoine de bout en bout : parcours guidé
@@ -576,6 +590,7 @@ tester la suite du transport 1 en anonyme.
 - `e2e-question-list.js` — la liste des questions repliées : ajouter, replier, déplacer, dupliquer, supprimer (voir plus haut).
 - `e2e-existing-form.js` — « Repartir d'un formulaire existant » jusqu'à l'éditeur, et les Paramètres en parties repliées (voir plus haut).
 - `e2e-draft-reload.js` — le brouillon du panneau d'un modèle chez GFS et le bouton « Recharger la page » (voir plus haut).
+- `e2e-qr.js` — le code QR de l'adresse publique : `qrcode-generator` 2.0.4 au CDN de la suite, empreinte, politique appliquée, le code se lit (consigne GFS 049, voir plus haut).
 - `modeles-captures.js` — les vignettes des modèles (voir plus haut).
 - `start-grist-test.sh` — le script de démarrage.
 - `grist_test_doc.py` — crée/recrée le document de test (appelé par le

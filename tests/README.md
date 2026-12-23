@@ -16,8 +16,8 @@ l'organisation en modules :
 tests ».
 
 - **À la main** : ouvrir `poc/widget.html#test` dans un navigateur (servir le
-  dossier en HTTP, `file://` ne suffit pas — `poc/qrcode.js` est chargé en
-  relatif).
+  dossier en HTTP, `file://` ne suffit pas — le widget est fait de modules ES,
+  que le navigateur refuse de charger depuis `file://`).
 - **En continu** : [`.github/workflows/tests.yml`](../.github/workflows/tests.yml)
   relance cette suite (Playwright + Chromium headless, via
   [`.github/scripts/run-widget-tests.js`](../.github/scripts/run-widget-tests.js))

@@ -29,6 +29,7 @@ import { takenParamNames, setKnownNativeParams, markNativeParam, loadPrefillBuil
 import { editorAutosave } from './editor-autosave.js';
 import { modelDraft } from './model-draft.js';
 import { reloadButtonHtml } from './reload.js';
+import { renderQr } from './qr.js';
 import { grey, isGrey, busy, markChoice, iconNode, moreHtml } from './ui.js';
 
 // ───────────────────────── Configuration (concepteur) ─────────────────────────
@@ -556,13 +557,28 @@ $('copy').addEventListener('click', async () => {
 });
 $('open').addEventListener('click', () => window.open($('public-url').textContent, '_blank', 'noopener'));
 $('done').addEventListener('click', () => { state.stayOnConfig = false; if (state.options?.formLink || state.options?.vsId != null) renderFill(); });
-$('qrToggle').addEventListener('click', () => {
+$('qrToggle').addEventListener('click', async () => {
   const panel = $('qrPanel');
   const opening = panel.classList.contains('hidden');
   panel.classList.toggle('hidden');
-  if (opening) {
-    $('qrCanvas').innerHTML = '';
-    new QRCode($('qrCanvas'), { text: $('public-url').textContent, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+  if (!opening) return;
+  const url = $('public-url').textContent;
+  $('qrCanvas').replaceChildren();
+  $('qrMsg').classList.add('hidden');
+  $('qrActions').classList.add('hidden'); // « Télécharger » n'a rien à lire tant que le code n'est pas là
+  try {
+    // qrcode-generator vient du CDN de la suite au premier affichage (qr.js, consigne GFS 049).
+    const canvas = await renderQr(url);
+    // Le panneau a pu être refermé, ou l'adresse changer, pendant le chargement.
+    if (panel.classList.contains('hidden') || $('public-url').textContent !== url) return;
+    canvas.setAttribute('aria-label', I18n.t('form.settings.qrTitle'));
+    $('qrCanvas').replaceChildren(canvas);
+    $('qrActions').classList.remove('hidden');
+  } catch (e) {
+    diag({ event: 'qr-load-failed', message: e && e.message });
+    if (panel.classList.contains('hidden')) return;
+    $('qrMsg').textContent = I18n.t('form.settings.qrLoadError');
+    $('qrMsg').classList.remove('hidden');
   }
 });
 $('qrDownload').addEventListener('click', () => {
