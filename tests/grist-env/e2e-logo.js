@@ -36,6 +36,8 @@ const DOC_URL = `${GRIST}/o/${info.org}/${info.docId}`;
 fs.mkdirSync(SHOTS, { recursive: true });
 
 let failed = 0;
+// Les Paramètres sont en parties repliées (audit d'interface, lot 4) : ouvrir celle qu'on va toucher, comme la personne.
+const openPart = async (w, id) => { if (!(await w.locator(`#${id}[open]`).count())) await w.click(`#${id} > summary`); };
 const check = (name, cond, detail) => {
   console.log(`${cond ? '✓' : '✗'} ${name}${!cond && detail ? ` — ${detail}` : ''}`);
   if (!cond) failed++;
@@ -108,6 +110,7 @@ const definition = async () => {
   await w.click('[data-etab="settings"]');
   await page.waitForTimeout(1500);
 
+  await openPart(w, 'set-appearance');
   const host = w.locator('#opt-logo-host');
   await host.locator('.qf-image-paste').waitFor({ state: 'attached', timeout: 15000 }).catch(() => {});
   check('Paramètres : « Coller une image » et « Pièce jointe » sont proposés', (await host.locator('.qf-image-paste').count()) === 1 && (await host.locator('.qf-image-pick').count()) === 1, (await host.innerHTML().catch(() => '?')).slice(0, 300));
@@ -154,6 +157,7 @@ const definition = async () => {
   w = await openWidgetPage();
   await w.locator('#editor:visible').waitFor({ timeout: 30000 });
   await w.click('[data-etab="settings"]');
+  await openPart(w, 'set-appearance');
   const host2 = w.locator('#opt-logo-host');
   await host2.locator('.qf-image-preview:not(.hidden)').waitFor({ timeout: 10000 });
   check('après rechargement, le logo enregistré est là', (await host2.locator('.qf-image-thumb').getAttribute('src')) === first);
@@ -186,6 +190,7 @@ const definition = async () => {
   w = await openWidgetPage();
   await w.locator('#editor:visible').waitFor({ timeout: 30000 });
   await w.click('[data-etab="settings"]');
+  await openPart(w, 'set-appearance');
   check('ancien logo par adresse : la note l\'explique', (await w.locator('#opt-logo-host .qf-logo-legacy').count()) === 1, await w.locator('#opt-logo-host').innerText());
   await w.locator('body').screenshot({ path: path.join(SHOTS, '5-ancien-logo.png') });
   await w.click('#done');
@@ -196,6 +201,7 @@ const definition = async () => {
   w = await openWidgetPage();
   await w.locator('#editor:visible').waitFor({ timeout: 30000 });
   await w.click('[data-etab="settings"]');
+  await openPart(w, 'set-appearance');
   await w.locator('#opt-title').fill('Titre après ancien logo');
   await w.locator('#opt-title').blur();
   await page.waitForTimeout(2000);

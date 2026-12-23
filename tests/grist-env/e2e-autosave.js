@@ -35,6 +35,8 @@ const DOC_URL = `${GRIST}/o/${info.org}/${info.docId}`;
 fs.mkdirSync(SHOTS, { recursive: true });
 
 let failed = 0;
+// Les Paramètres sont en parties repliées (audit d'interface, lot 4) : ouvrir celle qu'on va toucher, comme la personne.
+const openPart = async (w, id) => { if (!(await w.locator(`#${id}[open]`).count())) await w.click(`#${id} > summary`); };
 const check = (name, cond, detail) => {
   console.log(`${cond ? '✓' : '✗'} ${name}${!cond && detail ? ` — ${detail}` : ''}`);
   if (!cond) failed++;
@@ -194,6 +196,7 @@ const questionColumns = async (tableId) => {
 
   await w.click('[data-etab="settings"]');
   await page.waitForTimeout(800);
+  await openPart(w, 'set-appearance');
   const title = w.locator('#opt-title');
   await title.click();
   await title.fill('Titre tapé sans quitter');
@@ -227,6 +230,7 @@ const questionColumns = async (tableId) => {
 
   // ───────────────────────── 4. Le cadre est rechargé juste après une frappe ─────────────────────────
   await w.click('[data-etab="settings"]');
+  await openPart(w, 'set-appearance');
   const submit = w.locator('#opt-submit');
   await submit.click();
   await submit.fill('Valider');
@@ -238,6 +242,7 @@ const questionColumns = async (tableId) => {
   w = await openWidget();
   // …et si la page est rechargée une seconde et demie après la frappe (cas ordinaire : on a fait une pause), rien n'est perdu.
   await w.click('[data-etab="settings"]');
+  await openPart(w, 'set-appearance');
   await w.locator('#opt-submit').click();
   await w.locator('#opt-submit').fill('Valider la réponse');
   await page.waitForTimeout(1500);

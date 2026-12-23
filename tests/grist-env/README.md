@@ -359,6 +359,17 @@ Une question se crée en repliant la carte vierge, et la corbeille n'est que sur
 groupe de `#test` bloque les groupes suivants (le second collage d'un même lien ouvre maintenant une notice, que le test ferme).
 Plusieurs essais voisins ne passent que sur un document **neuf** (`grist_test_doc.py`, voir plus haut) : ils laissent des lignes et des tables derrière eux.
 
+## Repartir d'un formulaire existant, et les Paramètres repliés (audit d'interface du 23 déc 2026)
+
+`e2e-existing-form.js` (avec ou sans `FORMPLUS_CSP=1`, même banc, 20 s) choisit le formulaire natif publié du document et vérifie
+que le champ pour coller son lien arrive **sous le message** (avant : « collez-le ci-dessous », et rien dessous), puis colle,
+accepte la fenêtre « Publier une copie de ce formulaire ? » et ouvre l'éditeur. Il finit dans l'onglet Paramètres : quatre parties,
+seule « Adresse à diffuser » est ouverte, l'adresse tient sur une ligne et se copie entière, une partie s'ouvre au clavier, ce
+qu'on y règle s'écrit dans le document. « Coller » n'a pas le droit de lire le presse-papiers depuis un widget (Grist ne l'accorde
+pas à ses cadres) : l'essai suit la phrase et fait Ctrl+V.
+Dans les autres essais, un réglage se touche donc en ouvrant d'abord sa partie : `openPart(w, 'set-appearance')`, `'set-prefill'`
+ou `'set-internal'`.
+
 ## Préremplir des réponses par l'adresse (4 déc 2026)
 
 `e2e-prefill.js` (avec ou sans `FORMPLUS_CSP=1`, même banc) joue la demande d'Antoine de bout en bout : parcours guidé
@@ -564,6 +575,7 @@ tester la suite du transport 1 en anonyme.
 - `e2e-autosave.js` — « toujours enregistré » : la frappe s'écrit sans quitter le champ, `fermer` de GFS écrit d'abord (voir plus haut).
 - `e2e-audit-defects.js` — les huit défauts de fonctionnement de l'audit du 23 déc : suppression, « Configuration », visiteur d'un formulaire à pages, changement de source, Échap, lien déjà géré, « Nouveau » dans GFS, erreurs en mots (voir plus haut).
 - `e2e-question-list.js` — la liste des questions repliées : ajouter, replier, déplacer, dupliquer, supprimer (voir plus haut).
+- `e2e-existing-form.js` — « Repartir d'un formulaire existant » jusqu'à l'éditeur, et les Paramètres en parties repliées (voir plus haut).
 - `e2e-draft-reload.js` — le brouillon du panneau d'un modèle chez GFS et le bouton « Recharger la page » (voir plus haut).
 - `modeles-captures.js` — les vignettes des modèles (voir plus haut).
 - `start-grist-test.sh` — le script de démarrage.

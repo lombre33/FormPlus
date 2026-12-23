@@ -87,6 +87,19 @@
   .divider { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
   code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
   details summary { min-height: 24px; padding: 3px 0; cursor: pointer; color: var(--text-muted); font-size: .8rem; }
+  /* Les quatre parties des Paramètres (widget.html) : le titre se clique sur toute sa largeur, un chevron dit si la partie est ouverte. */
+  .set-part { border-top: var(--bw, 1px) solid var(--border); }
+  .set-part:first-of-type { border-top: 0; }
+  .set-part[open] { padding-bottom: 12px; }
+  .set-part > summary { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0; border-radius: var(--radius-btn, var(--radius-sm, 7px)); list-style: none; }
+  .set-part > summary::-webkit-details-marker { display: none; }
+  .set-part > summary > h3 { flex: 1; margin: 0; }
+  .set-part > summary::after { content: ""; width: 6px; height: 6px; margin-right: 6px; border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted); transform: rotate(-45deg); }
+  .set-part[open] > summary::after { transform: rotate(45deg); }
+  .set-part > summary:hover { background: var(--surface-sunken); }
+  .set-part > summary + * { margin-top: 0; }
+  #change-source-btn { margin-left: -8px; }
+  #public-url { padding: 6px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; overflow-wrap: normal; }
   /* « En savoir plus » (ui.js moreHtml) : la suite d'une explication, repliée sous sa phrase utile. */
   .more { margin: -4px 0 8px; }
   .more > summary { width: fit-content; color: var(--accent-ink); font-weight: 500; list-style: none; }
@@ -332,6 +345,7 @@
   .qf-required-row { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; margin-top: 2px; border-radius: 6px; color: var(--border-strong); cursor: pointer; }
   .qf-required-row:hover { background: var(--bg); color: var(--text-muted); }
   .qf-required:checked + .req-star { color: var(--accent-ink); }
+  .qf-required:checked + .req-star svg { fill: currentColor; } /* pleine, comme sur la ligne repliée : l'état ne se lit plus à la seule couleur */
 
   /* Conditions combinées (ET/OU) : une ligne par critère, séparateur entre chaque */
   .qf-cond-mode { margin: 4px 0 10px; }

@@ -45,6 +45,8 @@ const KEY = (id) => `formplus_model_draft.${id}`;
 fs.mkdirSync(SHOTS, { recursive: true });
 
 let failed = 0;
+// Les Paramètres sont en parties repliées (audit d'interface, lot 4) : ouvrir celle qu'on va toucher, comme la personne.
+const openPart = async (w, id) => { if (!(await w.locator(`#${id}[open]`).count())) await w.click(`#${id} > summary`); };
 const check = (name, cond, detail) => {
   console.log(`${cond ? '✓' : '✗'} ${name}${!cond && detail ? ` — ${detail}` : ''}`);
   if (!cond) failed++;
@@ -275,6 +277,7 @@ const renameForms = (toLegacy) => api('POST', '/apply', [
     };
   });
   await w.click('[data-etab="settings"]');
+  await openPart(w, 'set-appearance');
   await w.fill('#opt-title', `${titleB} (modifié)`); // la frappe reste dans le champ : c'est le moteur « toujours enregistré » qui écrit, 0,8 s plus tard
   await w.locator('#appearance-msg [data-reload-app]').waitFor({ timeout: 20000 }).catch(() => {});
   const msgText = await w.locator('#appearance-msg').innerText().catch(() => '');
