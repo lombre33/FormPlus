@@ -510,6 +510,13 @@ export const STRINGS = {
   'form.editor.addCondition': { fr: 'Ajouter une condition', en: 'Add a condition' },
   'form.editor.duplicateTitle': { fr: 'Dupliquer', en: 'Duplicate' },
   'form.editor.deleteTitle': { fr: 'Supprimer', en: 'Delete' },
+  // Audit du 23 déc 2026 : supprimer une question demande confirmation (la question seule part, jamais les réponses déjà reçues).
+  'form.editor.deleteConfirmTitle': { fr: 'Supprimer cette question ?', en: 'Delete this question?' },
+  'form.editor.deleteConfirmMsg': {
+    fr: '« {label} » disparaît du formulaire, avec les conditions qui en dépendent. Les réponses déjà reçues restent dans la table.',
+    en: '“{label}” is removed from the form, along with any conditions that depend on it. Responses already received stay in the table.',
+  },
+  'form.editor.deleteConfirmBtn': { fr: 'Supprimer', en: 'Delete' },
 
   // Enregistrement d'une question (saveQuestionFromCard)
   'form.editor.defaultLabelChoice': { fr: 'Votre choix', en: 'Your choice' },

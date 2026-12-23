@@ -1433,9 +1433,14 @@ function wireCardFooter(id, body, q, combos, isNew) {
   // premier aller-retour réseau attend que celui-ci se termine, puis repart de la question qu'il
   // vient de créer/modifier au lieu d'un `existing` resté figé sur `null` ou sur l'ancienne valeur.
   let autoSaving = Promise.resolve();
+  // Question supprimée (« corbeille », plus bas) : retirer sa carte du DOM fait perdre le focus à la corbeille (focusout), donc lance
+  // saveNow, qui la réécrirait aussitôt dans le document (mesuré le 23 déc 2026 : la question supprimée revenait en dernière position).
+  // Une fois posé, plus aucun enregistrement de cette carte n'a lieu, ni par le focus, ni par le moteur « toujours enregistré ».
+  let gone = false;
   const autoSave = () => {
+    if (gone) return autoSaving;
     autoSaving = autoSaving
-      .then(() => saveQuestionFromCard(id, body, q, combos, { rerender: isNew }))
+      .then(() => (gone ? null : saveQuestionFromCard(id, body, q, combos, { rerender: isNew })))
       .then((saved) => { if (saved) q = saved; });
     return autoSaving;
   };
@@ -1487,6 +1492,18 @@ function wireCardFooter(id, body, q, combos, isNew) {
   body.querySelector('.qf-required').addEventListener('change', saveNow);
 
   body.querySelector('[data-del]')?.addEventListener('click', async () => {
+    // Audit du 23 déc 2026 : supprimer était immédiat, sans question ni retour. Les réponses déjà reçues ne sont pas touchées (elles sont dans la
+    // table, jamais dans la définition du formulaire) ; la phrase le dit, avec ce qui part vraiment : la question et les conditions qui en dépendent.
+    const current = state.cfgQuestions.find(x => x.id === id) || q;
+    const ok = await Dialogs.confirm({
+      title: I18n.t('form.editor.deleteConfirmTitle'),
+      message: I18n.t('form.editor.deleteConfirmMsg', { label: (current?.label || '').trim() || I18n.t('form.editor.untitledQuestion') }),
+      confirmLabel: I18n.t('form.editor.deleteConfirmBtn'),
+      danger: true,
+    });
+    if (!ok) return;
+    gone = true;
+    await autoSaving.catch(() => {}); // un enregistrement déjà parti finit d'abord : il ne doit pas réécrire la question après son retrait
     editorAutosave.forget(`card:${id}`); // la question disparaît : plus rien à écrire pour elle
     // Retire aussi toute règle de condition qui référençait cette question ailleurs : sans ce
     // nettoyage, la question dépendante reste masquée pour toujours (sa condition ne peut plus

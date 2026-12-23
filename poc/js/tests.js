@@ -1741,8 +1741,20 @@ export async function runTests() {
     state.options = { publicUrl: 'https://x', viewRef: 1, vsId: 1, questions: [] };
     const body = mount(document.createElement('div'));
     await renderCardBody('src1', body);
+    // Audit du 23 déc 2026 : supprimer demande d'abord confirmation (la fenêtre du kit), « Annuler » ne retire rien.
+    const dialogShown = () => document.querySelector('#pp-dialog-modal')?.style.display === 'flex';
+    const dialogButton = (primary) => [...document.querySelectorAll('#pp-dialog-modal .pp-modal-actions button')].find(b => b.classList.contains('pp-modal-primary') === primary);
     body.querySelector('[data-del]').click();
-    await tick();
+    for (let i = 0; i < 20 && !dialogShown(); i++) await tick();
+    assertEqual('supprimer ouvre une fenêtre de confirmation qui nomme la question', dialogShown() && document.querySelector('#pp-dialog-modal').textContent.includes('Statut'), true);
+    assertEqual('…et dit que les réponses déjà reçues restent', document.querySelector('#pp-dialog-modal').textContent.includes(I18n.t('form.editor.deleteConfirmMsg', { label: 'Statut' })), true);
+    dialogButton(false).click();
+    await tick(); await tick();
+    assertEqual('« Annuler » ne retire rien', state.cfgQuestions.map(q => q.id), ['src1', 'q1', 'q2']);
+    body.querySelector('[data-del]').click();
+    for (let i = 0; i < 20 && !dialogShown(); i++) await tick();
+    dialogButton(true).click();
+    for (let i = 0; i < 40 && state.cfgQuestions.some(q => q.id === 'src1'); i++) await tick();
     assertEqual('la question supprimée n’est plus dans la liste', state.cfgQuestions.some(q => q.id === 'src1'), false);
     assertEqual('q1 ne référençait plus qu’elle : condition entièrement retirée (plus jamais masquée à tort)', state.cfgQuestions.find(q => q.id === 'q1')?.condition, null);
     assertEqual('q2 : seule la règle sur la question supprimée est retirée, l’autre règle reste', state.cfgQuestions.find(q => q.id === 'q2')?.condition, { mode: 'all', rules: [{ questionId: 'q1', op: 'equals', value: 'x' }] });
