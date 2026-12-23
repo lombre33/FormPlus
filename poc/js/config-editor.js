@@ -275,7 +275,7 @@ async function prepareForm({ sourceVsId, pastedLink, msg, published = true, seed
   msg.innerHTML = persisted
     ? `<span class="ok">${dupNote}${I18n.t('form.editor.configSavedDoc')}</span>`
     : notSavedHtml(dupNote, 'form.editor.configSessionOnly');
-  $('public-url').textContent = publicUrl || '';
+  showPublicUrl(publicUrl);
   $('qrPanel').classList.add('hidden'); // évite d'afficher un QR code périmé après une nouvelle adresse
   if (!self && ambiguous) {
     $('page-check').innerHTML = `<span class="err">${I18n.t('form.editor.multiWidgetAmbiguous', { page: widgetPage })}</span>`;
@@ -309,9 +309,15 @@ async function prepareForm({ sourceVsId, pastedLink, msg, published = true, seed
 
 // L'adresse à diffuser (Paramètres) n'existe pas tant que le lien manque : on le dit à sa place plutôt
 // que d'afficher des boutons qui copieraient du vide.
+// L'adresse tient sur une ligne : le reste est coupé à l'écran seulement, « Copier l'adresse » et l'infobulle donnent l'adresse entière.
+function showPublicUrl(url) {
+  $('public-url').textContent = url || '';
+  $('public-url').title = url || '';
+}
 function setAddressAvailable(ok) {
   $('public-url').classList.toggle('hidden', !ok);
   $('url-pending').classList.toggle('hidden', ok);
+  $('page-check').classList.toggle('hidden', !ok); // « l'adresse ne montrera que ce widget » : rien à en dire tant qu'il n'y a pas d'adresse
   ['copy', 'open', 'qrToggle'].forEach(id => grey($(id), ok ? '' : I18n.t('form.settings.needPublished')));
   if (!ok) $('qrPanel').classList.add('hidden');
 }
@@ -396,7 +402,7 @@ export async function attachLink(raw, msg) {
   state.currentLink = link;
   const publicUrl = buildPublicUrl(link);
   const persisted = await saveConfig(publicUrl, state.options.viewRef);
-  $('public-url').textContent = publicUrl;
+  showPublicUrl(publicUrl);
   $('qrPanel').classList.add('hidden');
   msg.innerHTML = persisted
     ? `<span class="ok">${I18n.t('form.editor.configSavedDoc')}</span>`
@@ -544,9 +550,18 @@ $('edit').addEventListener('click', showConfig);
 // docs/01-etude-comparative.md).
 // ───────────────────────── Démarrage : tuiles + panneau déplié, un seul à la fois ─────────────────────────
 const START_VIEWS = { choices: 'start-choices', existing: 'start-panel-existing', scratch: 'start-panel-scratch', link: 'start-panel-link', guide: 'start-panel-guide', model: 'start-panel-model' };
+// Le champ où coller le lien, « Coller » et « Générer l'adresse » : un seul bloc, posé là où la personne en est. Avant (impasse n° 8 de GFS-ETAT.md), « Repartir d'un formulaire existant »
+// disait « collez-le ci-dessous » sans rien dessous.
+function placeLinkBlock(view) {
+  const host = $(view === 'existing' ? 'picker-link' : 'start-panel-link');
+  if ($('link-block').parentElement === host) return;
+  $('cfg-msg').textContent = ''; // un message de l'autre chemin n'a plus de sens ici
+  host.append($('link-block'));
+}
 export function showStartView(view) {
   state.startView = view;
   Object.entries(START_VIEWS).forEach(([v, id]) => $(id).classList.toggle('hidden', v !== view));
+  if (view === 'existing' || view === 'link') placeLinkBlock(view);
   if (view === 'choices') renderModelDraftNotice();
 }
 $('step1').addEventListener('click', (e) => {
@@ -798,6 +813,9 @@ Object.keys(EDITOR_TABS).forEach((id) => {
   el.dataset.i18n = `form.tabs.${id}`;
 });
 $('editor-tabs').append(editorTabs.element);
+// Une partie des Paramètres repliée (`.set-part`, widget.html) s'ouvre quand un bouton y mène.
+function openSettingsPart(id) { $(id).open = true; }
+$('prefill-questions').addEventListener('click', () => pickEditorTab('questions'));
 // L'onglet que la PERSONNE choisit : showConfig() n'écrasera plus ce choix.
 function pickEditorTab(tab) {
   state.editorTabPicked = true;
@@ -897,6 +915,8 @@ function formatResponseValue(q, raw, refLabelMaps) {
 // d'afficher un faux chiffre. Seules les questions écrivant dans la table principale sont reprises
 // ici (une question "écrire ailleurs" reste dans sa propre table, jamais jointe automatiquement) ;
 // ces tables secondaires sont nommées plutôt que silencieusement ignorées.
+// Une lecture que Grist a refusée se retente sur place.
+const retryButton = (run) => Components.button({ label: I18n.t('form.retry'), onClick: () => { run(); } });
 export async function loadResponsesSummary() {
   const el = $('responses-summary');
   const emptyResponses = (text, action) => el.replaceChildren(Components.emptyState({ icon: iconNode(ICONS.table), title: I18n.t('form.responses.emptyTitle'), text, action }));
@@ -909,7 +929,7 @@ export async function loadResponsesSummary() {
     const count = ids.length;
     if (!count) {
       emptyResponses(I18n.t('form.responses.emptyText', { table: state.mainTableIdCache }),
-        Components.button({ label: I18n.t('form.responses.emptyBtn'), size: 'lg', onClick: () => pickEditorTab('settings') }));
+        Components.button({ label: I18n.t('form.responses.emptyBtn'), size: 'lg', onClick: () => { openSettingsPart('set-address'); pickEditorTab('settings'); } }));
       return;
     }
     const mainQuestions = state.cfgQuestions.filter(q => !LAYOUT_KINDS.has(q.kind) && (q.writeTable || state.mainTableIdCache) === state.mainTableIdCache);
@@ -950,6 +970,7 @@ export async function loadResponsesSummary() {
       <p class="muted">${I18n.t('form.editor.responsesHint')}</p>`;
   } catch (e) {
     el.innerHTML = `<span class="err">${I18n.t('form.editor.responsesReadError', { message: esc(e.message) })}</span>`;
+    el.append(retryButton(loadResponsesSummary));
   }
 }
 
@@ -2498,7 +2519,7 @@ export async function showConfig() {
       : (linked ? null : { key: null, api: null, base: null, vsId: state.options.vsId, sourceVsId, noLink: true });
     state.cfgQuestions = migrateLegacy(state.options);
     fillAppearanceFields(state.options);
-    $('public-url').textContent = state.options.publicUrl || '';
+    showPublicUrl(state.options.publicUrl);
     if (state.currentLink?.vsId != null) {
       const sections = await fetchMeta('_grist_Views_section');
       const idx = sections.id.indexOf(state.currentLink.vsId);
@@ -2522,13 +2543,21 @@ export async function showConfig() {
 }
 
 // ───────────────────────── Choisir un formulaire natif déjà présent dans le document ─────────────────────────
-// Repli toujours disponible : le champ de collage manuel du lien reste affiché sous la liste,
-// jamais retiré. Depuis la consigne 007, plus de lecture de _grist_Shares (refusée par GFS) :
+// Le champ où coller le lien s'affiche sous la liste dès qu'un formulaire est choisi (placeLinkBlock). Depuis la consigne 007, plus de lecture de _grist_Shares (refusée par GFS) :
 // choisir un formulaire dans la liste ne construit plus son adresse automatiquement, la personne
 // colle toujours elle-même le lien (« Copier le lien » sur le formulaire publié) ci-dessous.
+// Rien à choisir (aucun formulaire natif, ou la liste ne se lit pas) : un écran vide avec le geste d'après, à la place d'un menu qui ne propose rien.
+function showPickerEmpty(content) {
+  $('picker-fields').classList.toggle('hidden', !!content);
+  $('picker-empty').classList.toggle('hidden', !content);
+  $('picker-empty').replaceChildren(...(content ? [Components.emptyState(content)] : []));
+}
 export async function populateFormPicker() {
   const sel = $('formPicker');
   sel.innerHTML = `<option value="">${I18n.t('form.loadingGeneric')}</option>`;
+  $('formPicker-msg').textContent = '';
+  $('picker-link').classList.add('hidden');
+  showPickerEmpty(null);
   try {
     const sections = await fetchMeta('_grist_Views_section');
     const tables = await fetchMeta('_grist_Tables');
@@ -2552,16 +2581,22 @@ export async function populateFormPicker() {
     sel.innerHTML = items.length
       ? `<option value="">${I18n.t('form.editor.pickGeneric')}</option>` + items.map(it => `<option value="${it.vsId}">${esc(it.tableId)}${it.published ? '' : I18n.t('form.editor.notPublishedSuffix')}</option>`).join('')
       : `<option value="">${I18n.t('form.editor.noNativeFormFound')}</option>`;
+    if (!items.length) {
+      showPickerEmpty({ icon: iconNode(ICONS.table), title: I18n.t('form.editor.noNativeFormFound'), text: I18n.t('form.start.noFormText'),
+        action: Components.button({ label: I18n.t('form.start.scratchTitle'), size: 'lg', variant: 'primary', onClick: () => showStartView('scratch') }) });
+    }
   } catch (e) {
     sel.innerHTML = `<option value="">${I18n.t('form.editor.listUnavailable')}</option>`;
+    showPickerEmpty({ title: I18n.t('form.editor.listUnavailable'), text: I18n.t('form.start.listUnavailableText'), action: retryButton(populateFormPicker) });
     diag({ event: 'populateFormPicker-failed', message: e.message });
   }
 }
 $('formPicker').addEventListener('change', async () => {
   const vsId = Number($('formPicker').value);
   const msg = $('formPicker-msg');
-  if (!vsId) { msg.textContent = ''; return; }
   const item = state.formPickerItems.find(it => it.vsId === vsId);
+  $('picker-link').classList.toggle('hidden', !item);
+  if (!vsId) { msg.textContent = ''; return; }
   if (!item) return;
   if (!item.published) {
     msg.innerHTML = `<span class="err">${I18n.t('form.editor.formNotPublishedYet')}</span>`;

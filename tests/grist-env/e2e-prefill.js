@@ -34,6 +34,8 @@ const DOC_URL = `${GRIST}/o/${info.org}/${info.docId}`;
 fs.mkdirSync(SHOTS, { recursive: true });
 
 let failed = 0;
+// Les Paramètres sont en parties repliées (audit d'interface, lot 4) : ouvrir celle qu'on va toucher, comme la personne.
+const openPart = async (w, id) => { if (!(await w.locator(`#${id}[open]`).count())) await w.click(`#${id} > summary`); };
 const check = (name, cond, detail) => {
   console.log(`${cond ? '✓' : '✗'} ${name}${!cond && detail ? ` — ${detail}` : ''}`);
   if (!cond) failed++;
@@ -174,6 +176,7 @@ const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let
     JSON.stringify(def.questions));
 
   // ─── 3. Onglet Paramètres : le générateur de lien prérempli ───
+  await openPart(w, 'set-prefill');
   await w.locator('#prefill-builder .prefill-row').first().waitFor({ timeout: 15000 });
   const params = await w.locator('#prefill-builder .prefill-row').evaluateAll((els) => els.map((e) => e.dataset.param));
   check('le générateur propose le champ natif ouvert puis les trois questions', JSON.stringify(params) === JSON.stringify([nativeCol, 'votre_ville', 'statut', 'source']), JSON.stringify(params));

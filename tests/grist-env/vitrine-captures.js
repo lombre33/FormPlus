@@ -44,6 +44,8 @@ const request = (method, url, body) => new Promise((resolve, reject) => {
 const api = (method, route, body) => request(method, `${GRIST}/o/${info.org}/api/docs/${info.docId}${route}`, body);
 const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => resolve(b)); }).on('error', reject));
 const recs = async (table) => ((await api('GET', `/tables/${table}/records`)) || {}).records || [];
+// Les Paramètres sont en parties repliées (audit d'interface, lot 4) : ouvrir celle qu'on va toucher, comme la personne.
+const openPart = async (w, id) => { if (!(await w.locator(`#${id}[open]`).count())) await w.click(`#${id} > summary`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ─── Le formulaire d'exemple : un retour sur un atelier, aucune donnée personnelle ───
@@ -115,6 +117,7 @@ async function main() {
 
   // ─── 2. Apparence : titre, description ───
   await w.click('[data-etab="settings"]');
+  await openPart(w, 'set-appearance');
   await w.fill('#opt-title', TITLE);
   await w.fill('#opt-desc', DESCRIPTION);
   await w.locator('#opt-desc').blur();

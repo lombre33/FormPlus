@@ -3437,6 +3437,72 @@ export async function runTests() {
     assertEqual('options du <select> (une de plus pour "choisir")', $('formPicker').options.length, 3);
   });
 
+  await group('« Repartir d’un formulaire existant » : le champ de collage arrive sous le message, et un écran vide a son geste (audit d’interface, n° 11)', async () => {
+    const doc = (rows) => makeGristStub({
+      fetchTable: (t) => {
+        if (rows instanceof Error) throw rows;
+        if (t === '_grist_Views_section') return rows;
+        if (t === '_grist_Tables') return { id: [10], tableId: ['Reponses'] };
+        return {};
+      },
+    }).grist;
+    const savedView = state.startView;
+    window.grist = doc({ id: [1], parentKey: ['form'], tableRef: [10], parentId: [5], shareOptions: ['{"publish":true,"form":true}'] });
+    showStartView('link');
+    assert('chemin « j’ai déjà un lien » : le champ est dans son panneau', $('start-panel-link').contains($('link')));
+    $('cfg-msg').textContent = 'un ancien message';
+    showStartView('existing');
+    await populateFormPicker();
+    assert('chemin « existant » : le même champ, avec « Coller » et « Générer l’adresse »', ['link', 'paste', 'generate', 'cfg-msg'].every((id) => $('start-panel-existing').contains($(id))));
+    assertEqual('…sans le message de l’autre chemin', $('cfg-msg').textContent, '');
+    assert('caché tant qu’aucun formulaire n’est choisi', $('picker-link').classList.contains('hidden'));
+    $('formPicker').value = '1'; $('formPicker').dispatchEvent(new Event('change'));
+    assert('formulaire choisi : le champ est là, sous « collez-le ci-dessous »', !$('picker-link').classList.contains('hidden') && !!($('formPicker-msg').compareDocumentPosition($('link')) & Node.DOCUMENT_POSITION_FOLLOWING));
+    $('formPicker').value = ''; $('formPicker').dispatchEvent(new Event('change'));
+    assert('choix retiré : le champ repart', $('picker-link').classList.contains('hidden') && $('formPicker-msg').textContent === '');
+    showStartView('link');
+    assert('retour à l’autre chemin : le champ y revient', $('start-panel-link').contains($('link')) && document.querySelectorAll('#link').length === 1);
+
+    window.grist = doc({ id: [], parentKey: [], tableRef: [], parentId: [], shareOptions: [] });
+    showStartView('existing');
+    await populateFormPicker();
+    assert('aucun formulaire : pas de menu vide, une phrase et « Partir de zéro »', $('picker-fields').classList.contains('hidden') && $('picker-empty').querySelector('.gf-empty-title').textContent === I18n.t('form.editor.noNativeFormFound'));
+    $('picker-empty').querySelector('button').click();
+    assert('…qui y mène', !$('start-panel-scratch').classList.contains('hidden') && $('start-panel-existing').classList.contains('hidden'));
+
+    window.grist = doc(new Error('lecture refusée'));
+    await populateFormPicker();
+    const retry = $('picker-empty').querySelector('button');
+    assertEqual('liste illisible : « Réessayer »', retry.textContent, I18n.t('form.retry'));
+    window.grist = doc({ id: [1], parentKey: ['form'], tableRef: [10], parentId: [5], shareOptions: ['{}'] });
+    retry.click(); await new Promise((r) => setTimeout(r, 20));
+    assert('…relit la liste sur place', $('picker-empty').classList.contains('hidden') && $('formPicker').options.length === 2);
+    showStartView(savedView || 'choices');
+  });
+
+  await group('Paramètres : quatre parties repliables, « Adresse à diffuser » ouverte (audit d’interface, n° 10)', async () => {
+    const parts = [...document.querySelectorAll('#tab-settings > details.set-part')];
+    assertEqual('quatre parties, dans l’ordre', parts.map((p) => p.id), ['set-address', 'set-prefill', 'set-appearance', 'set-internal']);
+    assertEqual('une seule ouverte', parts.map((p) => p.open), [true, false, false, false]);
+    assert('chacune a son titre dans la ligne cliquable', parts.every((p) => p.querySelector(':scope > summary > h3.gf-section-title')));
+    assertEqual('la phrase sur la page du répondant est en infobulle', parts[0].querySelector('summary').title, I18n.t('form.settings.urlDesc'));
+    assertEqual('un seul bouton bleu dans tout l’onglet', [...$('tab-settings').querySelectorAll('.gf-btn-primary')].map((b) => b.id), ['copy']);
+    $('prefill-questions').click();
+    assertEqual('aucune question préremplissable : le bouton mène aux questions', state.editorTab, 'questions');
+    // Depuis « Réponses », le bouton rouvre la partie de l'adresse si la personne l'avait repliée.
+    parts[0].open = false;
+    const savedTable = state.mainTableIdCache, savedGrist = window.grist;
+    state.mainTableIdCache = 'Reponses';
+    window.grist = makeGristStub({ fetchTable: () => ({ id: [] }) }).grist;
+    await loadResponsesSummary();
+    $('responses-summary').querySelector('button').click();
+    assert('« Voir l’adresse à diffuser » : la partie est ouverte', parts[0].open && state.editorTab === 'settings');
+    window.grist = makeGristStub({ fetchTable: () => { throw new Error('panne'); } }).grist;
+    await loadResponsesSummary();
+    assertEqual('réponses illisibles : « Réessayer » à côté de l’erreur', $('responses-summary').querySelector('.err + button').textContent, I18n.t('form.retry'));
+    state.mainTableIdCache = savedTable; window.grist = savedGrist;
+  });
+
   await group('populateFormPicker : exclut les copies créées par FormPlus (FormPlus_Forms)', async () => {
     // Depuis la 007, une copie gérée par FormPlus n'est plus marquée par un `options.formplusDuplicate`
     // (plus écrit) mais reconnue via FormPlus_Forms.Definition.vsId (fetchManagedVsIds).

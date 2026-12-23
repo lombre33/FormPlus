@@ -341,6 +341,17 @@ la liste des types dit ses 19 noms sans défiler, et qu'un bouton grisé (`aria-
 Playwright refuse de cliquer un tel bouton sans `{ force: true }`.
 Dans les autres essais, une question se modifie donc en ouvrant d'abord sa ligne.
 
+## Repartir d'un formulaire existant, et les Paramètres repliés (audit d'interface du 23 déc 2026)
+
+`e2e-existing-form.js` (avec ou sans `FORMPLUS_CSP=1`, même banc, 20 s) choisit le formulaire natif publié du document et vérifie
+que le champ pour coller son lien arrive **sous le message** (avant : « collez-le ci-dessous », et rien dessous), puis colle,
+accepte la fenêtre « Publier une copie de ce formulaire ? » et ouvre l'éditeur. Il finit dans l'onglet Paramètres : quatre parties,
+seule « Adresse à diffuser » est ouverte, l'adresse tient sur une ligne et se copie entière, une partie s'ouvre au clavier, ce
+qu'on y règle s'écrit dans le document. « Coller » n'a pas le droit de lire le presse-papiers depuis un widget (Grist ne l'accorde
+pas à ses cadres) : l'essai suit la phrase et fait Ctrl+V.
+Dans les autres essais, un réglage se touche donc en ouvrant d'abord sa partie : `openPart(w, 'set-appearance')`, `'set-prefill'`
+ou `'set-internal'`.
+
 ## Préremplir des réponses par l'adresse (4 déc 2026)
 
 `e2e-prefill.js` (avec ou sans `FORMPLUS_CSP=1`, même banc) joue la demande d'Antoine de bout en bout : parcours guidé
@@ -545,6 +556,7 @@ tester la suite du transport 1 en anonyme.
 - `e2e-prefill.js` — préremplir des réponses par l'adresse : cases de l'éditeur, générateur de lien, visiteur anonyme, cas limites (voir plus haut).
 - `e2e-autosave.js` — « toujours enregistré » : la frappe s'écrit sans quitter le champ, `fermer` de GFS écrit d'abord (voir plus haut).
 - `e2e-question-list.js` — la liste des questions repliées : ajouter, replier, déplacer, dupliquer, supprimer (voir plus haut).
+- `e2e-existing-form.js` — « Repartir d'un formulaire existant » jusqu'à l'éditeur, et les Paramètres en parties repliées (voir plus haut).
 - `e2e-draft-reload.js` — le brouillon du panneau d'un modèle chez GFS et le bouton « Recharger la page » (voir plus haut).
 - `modeles-captures.js` — les vignettes des modèles (voir plus haut).
 - `start-grist-test.sh` — le script de démarrage.

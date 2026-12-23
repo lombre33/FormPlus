@@ -24,6 +24,11 @@ export const STRINGS = {
   },
   'form.start.haveLink': { fr: 'Vous avez déjà un lien de formulaire ?', en: 'Already have a form link?' },
   'form.start.back': { fr: '‹ Changer de méthode', en: '‹ Change method' },
+  'form.start.noFormText': {
+    fr: 'Form+ peut créer le formulaire et sa table pour vous.',
+    en: 'Form+ can create the form and its table for you.',
+  },
+  'form.start.listUnavailableText': { fr: "La liste des formulaires n'a pas pu être lue dans Grist.", en: 'The list of forms could not be read from Grist.' },
   'form.start.pickLabel': { fr: 'Formulaire natif trouvé dans ce document', en: 'Native form found in this document' },
 
   // ───────────────────────── widget.html : « Partir de zéro » ─────────────────────────
@@ -62,6 +67,7 @@ export const STRINGS = {
   // Un bouton grisé dit pourquoi (consigne GFS 047) : en infobulle, et au clic.
   // Le repli des longues explications (ui.js moreHtml, widget.html) : la phrase utile reste, le reste s'ouvre d'un clic. Clé « …More » = la suite, mot pour mot.
   'form.more': { fr: 'En savoir plus', en: 'Learn more' },
+  'form.retry': { fr: 'Réessayer', en: 'Try again' },
   'form.busy': { fr: 'En cours…', en: 'In progress…' },
   'form.settings.needPublished': { fr: 'Disponible une fois le formulaire publié et son lien collé.', en: 'Available once the form is published and its link pasted.' },
   'form.editor.alreadyFirst': { fr: 'Cette question est déjà la première.', en: 'This question is already the first one.' },
@@ -788,6 +794,7 @@ export const STRINGS = {
     fr: 'Aucune question n’accepte encore une valeur depuis le lien. Dans l’onglet Questions, ouvrez une question et cochez « Peut être prérempli par le lien ».',
     en: 'No question accepts a value from the link yet. In the Questions tab, open a question and tick “Can be prefilled from the link”.',
   },
+  'form.prefill.emptyBtn': { fr: 'Aller aux questions', en: 'Go to the questions' },
   'form.prefill.noAddress': {
     fr: 'L’adresse à diffuser n’existe pas encore : collez d’abord le lien du formulaire publié (voir le bandeau en haut).',
     en: 'The address to share does not exist yet: paste the published form’s link first (see the banner at the top).',

@@ -79,9 +79,14 @@
 
       <div id="start-panel-existing" class="hidden">
         <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet start-back" data-startgo="choices" data-i18n="form.start.back">‹ Changer de méthode</button>
-        <label for="formPicker" data-i18n="form.start.pickLabel">Formulaire natif trouvé dans ce document</label>
-        <select id="formPicker"><option value="" data-i18n="form.loadingGeneric">Chargement…</option></select>
-        <p id="formPicker-msg" class="muted"></p>
+        <div id="picker-fields">
+          <label for="formPicker" data-i18n="form.start.pickLabel">Formulaire natif trouvé dans ce document</label>
+          <select id="formPicker"><option value="" data-i18n="form.loadingGeneric">Chargement…</option></select>
+          <p id="formPicker-msg" class="muted"></p>
+          <!-- Reçoit #link-block quand un formulaire est choisi (config-editor.js placeLinkBlock). -->
+          <div id="picker-link" class="hidden"></div>
+        </div>
+        <div id="picker-empty" class="hidden"></div>
       </div>
 
       <div id="start-panel-scratch" class="hidden">
@@ -113,13 +118,16 @@
 
       <div id="start-panel-link" class="hidden">
         <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet start-back" data-startgo="choices" data-i18n="form.start.back">‹ Changer de méthode</button>
-        <label for="link" data-i18n="form.link.label">Lien du formulaire (bouton « Copier le lien » du formulaire)</label>
-        <div class="row">
-          <input id="link" type="url" placeholder="https://grist.numerique.gouv.fr/o/mon-equipe/forms/CLE/12">
-          <button id="paste" type="button" class="gf-btn gf-btn-lg" data-i18n="form.link.pasteBtn" data-i18n-title="form.link.pasteTitle" title="Lire le presse-papiers">Coller</button>
-          <button id="generate" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="form.link.generateBtn">Générer l'adresse</button>
+        <!-- Un seul champ de collage pour les deux chemins : config-editor.js (placeLinkBlock) le déplace dans « Repartir d'un formulaire existant ». -->
+        <div id="link-block">
+          <label for="link" data-i18n="form.link.label">Lien du formulaire (bouton « Copier le lien » du formulaire)</label>
+          <div class="row">
+            <input id="link" type="url" placeholder="https://grist.numerique.gouv.fr/o/mon-equipe/forms/CLE/12">
+            <button id="paste" type="button" class="gf-btn gf-btn-lg" data-i18n="form.link.pasteBtn" data-i18n-title="form.link.pasteTitle" title="Lire le presse-papiers">Coller</button>
+            <button id="generate" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="form.link.generateBtn">Générer l'adresse</button>
+          </div>
+          <p id="cfg-msg" class="muted"></p>
         </div>
-        <p id="cfg-msg" class="muted"></p>
       </div>
     </div>
 
@@ -143,87 +151,89 @@
       </div>
 
       <div id="tab-settings" class="tabpanel hidden" role="tabpanel" aria-labelledby="etab-settings">
-        <h3 class="gf-section-title" data-i18n="form.settings.urlHeading">Adresse à diffuser</h3>
-        <p class="muted" data-i18n="form.settings.urlDesc">Sur le domaine Grist, sans compte, sans règle d'accès. Le répondant ne peut lire aucune réponse.</p>
-        <p class="muted">
-          <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet" id="change-source-btn" data-i18n="form.settings.changeSourceBtn">Changer de formulaire source</button>
-        </p>
-        <div class="url" id="public-url"></div>
-        <p id="url-pending" class="muted hidden" data-i18n="form.settings.urlPending">L'adresse à diffuser apparaîtra ici dès que le lien du formulaire publié sera collé (voir le bandeau en haut).</p>
-        <div class="row" style="margin-top:10px">
-          <button id="copy" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="form.settings.copyBtn">Copier l'adresse</button>
-          <button id="open" type="button" class="gf-btn gf-btn-lg" data-i18n="form.settings.openBtn">Ouvrir dans un nouvel onglet</button>
-          <button id="done" type="button" class="gf-btn gf-btn-lg" data-i18n="form.settings.doneBtn">Voir le formulaire</button>
-          <button id="qrToggle" type="button" class="gf-btn gf-btn-lg icon-btn" data-i18n-title="form.settings.qrTitle" title="QR code"></button>
-        </div>
-        <div id="qrPanel" class="hidden" style="margin-top:12px">
-          <div id="qrCanvas"></div>
+        <!-- Quatre parties repliables (audit d'interface du 23/12, n° 10) : « Adresse à diffuser » ouverte, les autres à un clic. Ouvrir une partie depuis le code : openSettingsPart(id). -->
+        <details class="set-part" id="set-address" open>
+          <summary data-i18n-title="form.settings.urlDesc" title="Sur le domaine Grist, sans compte, sans règle d'accès. Le répondant ne peut lire aucune réponse."><h3 class="gf-section-title" data-i18n="form.settings.urlHeading">Adresse à diffuser</h3></summary>
+          <p class="muted">
+            <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet" id="change-source-btn" data-i18n="form.settings.changeSourceBtn">Changer de formulaire source</button>
+          </p>
+          <div class="url" id="public-url"></div>
+          <p id="url-pending" class="muted hidden" data-i18n="form.settings.urlPending">L'adresse à diffuser apparaîtra ici dès que le lien du formulaire publié sera collé (voir le bandeau en haut).</p>
           <div class="row" style="margin-top:10px">
-            <button id="qrDownload" type="button" class="gf-btn gf-btn-lg" data-i18n="form.settings.qrDownloadBtn">Télécharger le QR code</button>
+            <button id="copy" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="form.settings.copyBtn">Copier l'adresse</button>
+            <button id="open" type="button" class="gf-btn gf-btn-lg" data-i18n="form.settings.openBtn">Ouvrir dans un nouvel onglet</button>
+            <button id="done" type="button" class="gf-btn gf-btn-lg" data-i18n="form.settings.doneBtn">Voir le formulaire</button>
+            <button id="qrToggle" type="button" class="gf-btn gf-btn-lg icon-btn" data-i18n-title="form.settings.qrTitle" title="QR code"></button>
           </div>
-        </div>
-        <p id="page-check" class="muted" style="margin-top:10px"></p>
-
-        <hr class="divider">
-
-        <h3 class="gf-section-title" data-i18n="form.prefill.heading">Lien prérempli</h3>
-        <p class="muted" data-i18n="form.prefill.desc">Préparez une adresse dont certaines réponses sont déjà remplies : une invitation par personne, le suivi d’une campagne…</p>
-        <details class="more muted"><summary data-i18n="form.more">En savoir plus</summary><p data-i18n="form.prefill.descMore">Seules les questions marquées « Peut être prérempli par le lien » apparaissent ici. Les valeurs sont écrites dans l’adresse, jamais enregistrées dans le formulaire.</p></details>
-        <p id="prefill-empty" class="muted hidden" data-i18n="form.prefill.empty"></p>
-        <div id="prefill-builder"></div>
-        <div id="prefill-result" class="hidden">
-          <div class="url" id="prefill-url"></div>
-          <div class="row" style="margin-top:10px">
-            <button id="prefill-copy" type="button" class="gf-btn gf-btn-lg" data-i18n="form.prefill.copyBtn">Copier le lien prérempli</button>
-            <button id="prefill-open" type="button" class="gf-btn gf-btn-lg" data-i18n="form.prefill.openBtn">Ouvrir</button>
+          <div id="qrPanel" class="hidden" style="margin-top:12px">
+            <div id="qrCanvas"></div>
+            <div class="row" style="margin-top:10px">
+              <button id="qrDownload" type="button" class="gf-btn gf-btn-lg" data-i18n="form.settings.qrDownloadBtn">Télécharger le QR code</button>
+            </div>
           </div>
-          <p class="muted" data-i18n="form.prefill.syntax">À la main, ou depuis une formule Grist : ajoutez &amp;nom=valeur à la fin de l’adresse.</p>
-          <details class="more muted"><summary data-i18n="form.more">En savoir plus</summary><p data-i18n="form.prefill.syntaxMore">Encodez les espaces et les caractères spéciaux (%20, %26…) ; dates au format AAAA-MM-JJ ; pour une liste de choix, répétez le nom (&amp;choix=a&amp;choix=b). Une valeur qui ne correspond à rien est ignorée.</p></details>
-        </div>
-
-        <hr class="divider">
-
-        <h3 class="gf-section-title" data-i18n="form.appearance.heading">Apparence et personnalisation</h3>
-        <p class="muted" data-i18n="form.appearance.desc">Facultatif. Sans réglage, le formulaire garde le titre du formulaire natif et le thème sobre par défaut.</p>
-        <label for="opt-title" data-i18n="form.appearance.titleLabel">Titre du formulaire</label>
-        <input id="opt-title" type="text" data-i18n-placeholder="form.appearance.titlePlaceholder" placeholder="Repris du formulaire natif si laissé vide">
-        <label for="opt-desc" data-i18n="form.appearance.descLabel">Description</label>
-        <input id="opt-desc" type="text" data-i18n-placeholder="form.appearance.descPlaceholder" placeholder="Facultatif">
-        <label data-i18n="form.appearance.logoLabel">Logo ou image d'en-tête</label>
-        <div id="opt-logo-host"></div>
-        <label for="opt-emoji" data-i18n="form.appearance.emojiLabel">Icône d'en-tête (emoji, facultatif, remplace le logo)</label>
-        <input id="opt-emoji" type="text" maxlength="4" style="width:76px;text-align:center;font-size:1.1rem" placeholder="📝">
-        <label for="opt-accent" data-i18n="form.appearance.accentLabel">Couleur d'accent</label>
-        <div class="row">
-          <input id="opt-accent" type="color" value="#3452e1" style="flex:0 0 60px;min-width:60px;padding:3px;height:30px">
-          <button id="opt-accent-reset" type="button" class="gf-btn gf-btn-lg" data-i18n="form.appearance.resetColorBtn">Réinitialiser la couleur</button>
-        </div>
-        <label data-i18n="form.appearance.cornerLabel">Forme des coins (page du répondant)</label>
-        <div class="seg">
-          <button type="button" class="seg-btn" data-corner="soft" data-i18n="form.appearance.cornerSoft">Arrondi doux</button>
-          <button type="button" class="seg-btn" data-corner="bold" data-i18n="form.appearance.cornerBold">Arrondi prononcé</button>
-        </div>
-        <label style="margin-top:16px" data-i18n="form.appearance.moodLabel">Ambiance de fond (page du répondant)</label>
-        <div class="seg">
-          <button type="button" class="seg-btn" data-mood="flat" data-i18n="form.appearance.moodFlat">Neutre</button>
-          <button type="button" class="seg-btn" data-mood="tinted" data-i18n="form.appearance.moodTinted">Bandeau teinté</button>
-        </div>
-        <label class="toggle" style="margin-top:16px"><input type="checkbox" id="opt-progress"><span class="toggle-track"><span class="toggle-thumb"></span></span><span data-i18n="form.appearance.progressLabel">Afficher une barre de progression</span></label>
-        <label for="opt-submit" style="margin-top:16px" data-i18n="form.appearance.submitLabel">Texte du bouton d'envoi</label>
-        <input id="opt-submit" type="text" data-i18n-placeholder="form.appearance.submitPlaceholder" placeholder="Envoyer">
-        <label for="opt-endmsg" data-i18n="form.appearance.endMsgLabel">Message affiché après l'envoi</label>
-        <input id="opt-endmsg" type="text" data-i18n-placeholder="form.appearance.endMsgPlaceholder" placeholder="Merci, votre réponse a bien été enregistrée.">
-        <label for="opt-redirect" data-i18n="form.appearance.redirectLabel">Redirection après l'envoi (URL, facultatif)</label>
-        <input id="opt-redirect" type="url" placeholder="https://…">
-        <p id="appearance-msg" class="muted"></p>
-
-        <hr class="divider">
-
-        <h3 class="gf-section-title" data-i18n="form.internal.heading">Mode interne</h3>
-        <p class="muted" data-i18n="form.internal.desc">Pour un formulaire ouvert directement sur une page de ce document Grist (pas via le lien public), par des personnes qui ont déjà un compte et un accès au document.</p>
-        <details class="more muted"><summary data-i18n="form.more">En savoir plus</summary><p data-i18n="form.internal.descMore">Permet de réserver certaines questions à certaines adresses. Donnez d'abord à ces personnes un accès en écriture au document (règle d'accès ou rôle Éditeur) : sans ça, le mode interne ne peut pas fonctionner pour elles. Confort d'affichage, pas une protection : seules les règles d'accès du document protègent vraiment une donnée sensible.</p></details>
-        <label class="toggle"><input type="checkbox" id="opt-internal-mode"><span class="toggle-track"><span class="toggle-thumb"></span></span><span data-i18n="form.internal.toggleLabel">Activer le mode interne</span></label>
-        <p id="internal-mode-msg" class="muted"></p>
+          <p id="page-check" class="muted" style="margin-top:10px"></p>
+        </details>
+        <details class="set-part" id="set-prefill">
+          <summary><h3 class="gf-section-title" data-i18n="form.prefill.heading">Lien prérempli</h3></summary>
+          <p class="muted" data-i18n="form.prefill.desc">Préparez une adresse dont certaines réponses sont déjà remplies : une invitation par personne, le suivi d’une campagne…</p>
+          <details class="more muted"><summary data-i18n="form.more">En savoir plus</summary><p data-i18n="form.prefill.descMore">Seules les questions marquées « Peut être prérempli par le lien » apparaissent ici. Les valeurs sont écrites dans l’adresse, jamais enregistrées dans le formulaire.</p></details>
+          <div id="prefill-empty" class="hidden">
+            <p class="muted" data-i18n="form.prefill.empty"></p>
+            <button id="prefill-questions" type="button" class="gf-btn" data-i18n="form.prefill.emptyBtn">Aller aux questions</button>
+          </div>
+          <div id="prefill-builder"></div>
+          <div id="prefill-result" class="hidden">
+            <div class="url" id="prefill-url"></div>
+            <div class="row" style="margin-top:10px">
+              <button id="prefill-copy" type="button" class="gf-btn gf-btn-lg" data-i18n="form.prefill.copyBtn">Copier le lien prérempli</button>
+              <button id="prefill-open" type="button" class="gf-btn gf-btn-lg" data-i18n="form.prefill.openBtn">Ouvrir</button>
+            </div>
+            <p class="muted" data-i18n="form.prefill.syntax">À la main, ou depuis une formule Grist : ajoutez &amp;nom=valeur à la fin de l’adresse.</p>
+            <details class="more muted"><summary data-i18n="form.more">En savoir plus</summary><p data-i18n="form.prefill.syntaxMore">Encodez les espaces et les caractères spéciaux (%20, %26…) ; dates au format AAAA-MM-JJ ; pour une liste de choix, répétez le nom (&amp;choix=a&amp;choix=b). Une valeur qui ne correspond à rien est ignorée.</p></details>
+          </div>
+        </details>
+        <details class="set-part" id="set-appearance">
+          <summary><h3 class="gf-section-title" data-i18n="form.appearance.heading">Apparence et personnalisation</h3></summary>
+          <p class="muted" data-i18n="form.appearance.desc">Facultatif. Sans réglage, le formulaire garde le titre du formulaire natif et le thème sobre par défaut.</p>
+          <label for="opt-title" data-i18n="form.appearance.titleLabel">Titre du formulaire</label>
+          <input id="opt-title" type="text" data-i18n-placeholder="form.appearance.titlePlaceholder" placeholder="Repris du formulaire natif si laissé vide">
+          <label for="opt-desc" data-i18n="form.appearance.descLabel">Description</label>
+          <input id="opt-desc" type="text" data-i18n-placeholder="form.appearance.descPlaceholder" placeholder="Facultatif">
+          <label data-i18n="form.appearance.logoLabel">Logo ou image d'en-tête</label>
+          <div id="opt-logo-host"></div>
+          <label for="opt-emoji" data-i18n="form.appearance.emojiLabel">Icône d'en-tête (emoji, facultatif, remplace le logo)</label>
+          <input id="opt-emoji" type="text" maxlength="4" style="width:76px;text-align:center;font-size:1.1rem" placeholder="📝">
+          <label for="opt-accent" data-i18n="form.appearance.accentLabel">Couleur d'accent</label>
+          <div class="row">
+            <input id="opt-accent" type="color" value="#3452e1" style="flex:0 0 60px;min-width:60px;padding:3px;height:30px">
+            <button id="opt-accent-reset" type="button" class="gf-btn gf-btn-lg" data-i18n="form.appearance.resetColorBtn">Réinitialiser la couleur</button>
+          </div>
+          <label data-i18n="form.appearance.cornerLabel">Forme des coins (page du répondant)</label>
+          <div class="seg">
+            <button type="button" class="seg-btn" data-corner="soft" data-i18n="form.appearance.cornerSoft">Arrondi doux</button>
+            <button type="button" class="seg-btn" data-corner="bold" data-i18n="form.appearance.cornerBold">Arrondi prononcé</button>
+          </div>
+          <label style="margin-top:16px" data-i18n="form.appearance.moodLabel">Ambiance de fond (page du répondant)</label>
+          <div class="seg">
+            <button type="button" class="seg-btn" data-mood="flat" data-i18n="form.appearance.moodFlat">Neutre</button>
+            <button type="button" class="seg-btn" data-mood="tinted" data-i18n="form.appearance.moodTinted">Bandeau teinté</button>
+          </div>
+          <label class="toggle" style="margin-top:16px"><input type="checkbox" id="opt-progress"><span class="toggle-track"><span class="toggle-thumb"></span></span><span data-i18n="form.appearance.progressLabel">Afficher une barre de progression</span></label>
+          <label for="opt-submit" style="margin-top:16px" data-i18n="form.appearance.submitLabel">Texte du bouton d'envoi</label>
+          <input id="opt-submit" type="text" data-i18n-placeholder="form.appearance.submitPlaceholder" placeholder="Envoyer">
+          <label for="opt-endmsg" data-i18n="form.appearance.endMsgLabel">Message affiché après l'envoi</label>
+          <input id="opt-endmsg" type="text" data-i18n-placeholder="form.appearance.endMsgPlaceholder" placeholder="Merci, votre réponse a bien été enregistrée.">
+          <label for="opt-redirect" data-i18n="form.appearance.redirectLabel">Redirection après l'envoi (URL, facultatif)</label>
+          <input id="opt-redirect" type="url" placeholder="https://…">
+          <p id="appearance-msg" class="muted"></p>
+        </details>
+        <details class="set-part" id="set-internal">
+          <summary><h3 class="gf-section-title" data-i18n="form.internal.heading">Mode interne</h3></summary>
+          <p class="muted" data-i18n="form.internal.desc">Pour un formulaire ouvert directement sur une page de ce document Grist (pas via le lien public), par des personnes qui ont déjà un compte et un accès au document.</p>
+          <details class="more muted"><summary data-i18n="form.more">En savoir plus</summary><p data-i18n="form.internal.descMore">Permet de réserver certaines questions à certaines adresses. Donnez d'abord à ces personnes un accès en écriture au document (règle d'accès ou rôle Éditeur) : sans ça, le mode interne ne peut pas fonctionner pour elles. Confort d'affichage, pas une protection : seules les règles d'accès du document protègent vraiment une donnée sensible.</p></details>
+          <label class="toggle"><input type="checkbox" id="opt-internal-mode"><span class="toggle-track"><span class="toggle-thumb"></span></span><span data-i18n="form.internal.toggleLabel">Activer le mode interne</span></label>
+          <p id="internal-mode-msg" class="muted"></p>
+        </details>
       </div>
     </div>
 
