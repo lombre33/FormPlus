@@ -351,11 +351,10 @@ le focus, un `evaluate(el.click())` ne reproduisait pas la résurrection) ; (3) 
 de sortie quand une réponse est commencée ; (5) un visiteur à 700 × 400 d'un formulaire à plusieurs pages arrive en haut (`scrollY === 0`,
 avant : 187 px, le titre à −103) ; (1) « Changer de formulaire source » vide le champ du lien, un collage le remplace, deux liens collés
 sont refusés ; (6) Échap ferme la liste des tables ; (2) le lien de la copie gérée garde sa copie et ses questions et le dit, le lien d'une
-copie gérée pour un autre formulaire est refusé ; (H) un changement de source ne crée plus une seconde ligne dans `FormPlus_Forms` (avant :
-deux lignes pour le même widget, et un autre navigateur rouvrait l'ANCIEN formulaire) ; (7) GFS simulé : « Nouveau > Formulaire » avec le
+copie gérée pour un autre formulaire est refusé ; (H) un changement de source garde la ligne du formulaire d'avant (ses 3 questions intactes) et ajoute celle du nouveau ; un autre navigateur rouvre le DERNIER formulaire (`newestRowIndex`), avant : la première ligne, donc l'ANCIEN; (7) GFS simulé : « Nouveau > Formulaire » avec le
 panneau d'un modèle, ou le champ de collage, ouvert ramène aux choix de départ ; (8) ni « HTTP 404 » ni « Failed to fetch » à l'écran.
 Une question se crée en repliant la carte vierge, et la corbeille n'est que sur une carte ouverte (liste repliée du lot 1).
-**Pièges** : `e2e-same-link.js` attendait deux lignes après un changement de source, il en attend une ; une fenêtre du kit laissée ouverte par un
+**Pièges** : un premier essai avait fait REMPLACER la ligne au changement de source : il effaçait les questions du premier formulaire (relevé par l'autre fil), le test H le garde maintenant à 3 questions ; une fenêtre du kit laissée ouverte par un
 groupe de `#test` bloque les groupes suivants (le second collage d'un même lien ouvre maintenant une notice, que le test ferme).
 Plusieurs essais voisins ne passent que sur un document **neuf** (`grist_test_doc.py`, voir plus haut) : ils laissent des lignes et des tables derrière eux.
 

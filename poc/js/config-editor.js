@@ -273,10 +273,9 @@ async function prepareForm({ sourceVsId, pastedLink, msg, published = true, seed
     msg.textContent = I18n.t('form.editor.duplicating');
     try { vsId = await duplicateFormSection(sourceVsId, pastedLink ? undefined : { publish: !!published }); }
     catch (e) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.duplicateError', { message: esc(e.message) })}</span>`; return; }
-    // Un changement de source REMPLACE la ligne que ce widget a ouverte, il n'en ajoute pas une seconde : sans cela, saveFormDefinition ne retrouvait aucune ligne
-    // pour cette nouvelle copie, en créait une deuxième avec le même WidgetSectionId, et un rechargement (ou un autre navigateur) rouvrait l'ANCIEN formulaire,
-    // la première ligne trouvée (mesuré le 23 déc 2026). « Nouveau » dans GFS repart d'une ligne vide (resetToNewForm) : il garde son propre chemin.
-    if (state.formRowId != null) state.formRowVsId = vsId;
+    // Un changement de source GARDE la ligne du formulaire précédent (ses questions et ses réglages n'existent que dans cette ligne, et sa copie publiée continue de recevoir des
+    // réponses) : le nouveau formulaire a la sienne, saveFormDefinition la crée. Deux lignes pour le même widget : resolveMyDefinition rouvre la plus récente (newestRowIndex),
+    // jamais la première trouvée, qui rouvrait l'ANCIEN formulaire dans un autre navigateur (mesuré le 23 déc 2026). Remplacer la ligne effaçait les questions du premier.
   }
   const link = pastedLink
     ? { ...pastedLink, vsId, sourceVsId }

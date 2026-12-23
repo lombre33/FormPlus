@@ -315,6 +315,7 @@ const sectionIds = async () => (await records('_grist_Views_section')).map((r) =
   r = await settle(w, { timeout: 60000 });
   check('H. le changement de source vers L2 aboutit (éditeur affiché)', r.startsWith('editor'), r);
   const rowsH = await rows();
+  check('H. le formulaire d’avant garde sa ligne, avec ses 3 questions (rien n’est écrasé)', rowsH.length === 2 && rowsH[0].def.vsId === C1 && (rowsH[0].def.questions || []).length === 3, JSON.stringify(rowsH.map((x) => [x.id, x.def.vsId, (x.def.questions || []).length])));
   console.log(`  (H : ${rowsH.length} ligne(s) dans FormPlus_Forms : ${JSON.stringify(rowsH.map((x) => [x.id, x.def.vsId, (x.def.questions || []).length]))})`);
   const second = await newContext();
   await routePlugin(second);

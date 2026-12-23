@@ -153,9 +153,7 @@ const recs = async (table) => (await api('GET', `/tables/${table}/records`)).rec
   const rows = await recs('FormPlus_Forms');
   const defs = rows.map((r) => JSON.parse(r.fields.Definition));
   const defB = defs.find((d) => d.vsId !== defA.vsId);
-  // « Changer de formulaire source » REMPLACE la ligne que ce widget a ouverte (audit du 23 déc 2026) : un second formulaire gardé dans la même table ferait rouvrir l'ANCIEN
-  // (la première ligne trouvée) dans un autre navigateur. La copie du premier reste sur la page, publiée (vérifiée plus bas), seule sa ligne n'est plus gérée par ce widget.
-  check('le widget ne garde qu’une ligne : celle du second formulaire', defs.length === 1 && !!defB, JSON.stringify(defs.map((d) => d.vsId)));
+  check('deux formulaires gérés', defs.length === 2 && !!defB);
   check('le second a enregistré la clé du premier', defB && defB.shareKey === keyA, defB && defB.shareKey);
   check('…et son lien porte la clé du premier, avec la section native du second (comme tout lien collé)', defB && defB.formLink && defB.formLink.endsWith(`/forms/${keyA}/${defB.sourceVsId}`), defB && defB.formLink);
   const { pages, sections } = await shareInfo();
