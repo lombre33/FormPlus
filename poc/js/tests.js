@@ -8,12 +8,13 @@ import { normalizeAmbiance } from '../../kit/js/ambiance-message.js';
 import { paintAmbiance } from '../../kit/js/ambiance-pose.js';
 import { hostContract } from '../../kit/js/host.js';
 import { STRINGS } from './strings.js';
+import { moreHtml } from './ui.js';
 import { KINDS, LAYOUT_KINDS, TABLE_SOURCED_KINDS, FIXED_LIST_KINDS, mapFeatureEnabled, LEAFLET_CDN_URL, LEAFLET_CDN_CSS, LEAFLET_CDN_JS_INTEGRITY, LEAFLET_CDN_CSS_INTEGRITY } from './kinds.js';
 import { applyExtraPrefill, singleValueOf, isAnswered, renderExtraQuestion, renderNativeField, onSubmit, testSkipsRequired, conditionMet, reservationOk, splitIntoPages, wirePages, wireConditions, resolveFormTitle, hasPendingFillAnswers, renderFill, successActions } from './respond.js';
 import {
   questionSummary, conditionSourceCandidates, renderCardBody, saveQuestionFromCard,
   customizeNativeField, resetQuestions, createEmptyForm, populateFormPicker, generate, saveConfig,
-  renderQuestionList, showEditorTab, showConfig, loadResponsesSummary, setScratchMode, showStartView, mountCombo,
+  renderQuestionList, moveQuestion, showEditorTab, showConfig, loadResponsesSummary, setScratchMode, showStartView, mountCombo,
   refreshLinkBanner, showModelPanel, showStartNotice, fillAppearanceFields, setNativeAcceptFromUrl, restoreModelDraft, renderModelDraftNotice,
 } from './config-editor.js';
 import {
@@ -894,18 +895,56 @@ export async function runTests() {
       await renderCardBody('__new__', body);
       assert('mapFeatureEnabled() renvoie faux tant que window.FORMPLUS_ENABLE_MAP n’est pas posé à true', !mapFeatureEnabled());
       const mapBtn = body.querySelector('[data-kind="map"]');
-      assert('bouton "Lieu sur carte" désactivé dans le popover de type', mapBtn.disabled);
+      assertEqual('« Lieu sur carte » reste dans la liste, grisé, avec sa raison en infobulle', [mapBtn.getAttribute('aria-disabled'), mapBtn.title, mapBtn.textContent], ['true', I18n.t('form.editor.mapDisabledTitle'), I18n.t('form.editor.kind.map')]);
       mapBtn.click();
+      await tick();
+      const whyDialog = document.querySelector('#pp-dialog-modal');
+      assert('un clic dessus dit pourquoi', whyDialog.style.display === 'flex' && whyDialog.textContent.includes(I18n.t('form.editor.mapDisabledTitle')));
+      whyDialog.querySelector('.pp-modal-actions button:not([hidden])').click();
+      await tick();
       assertEqual('le clic sur un type désactivé ne change pas le type courant (reste "text")', body.querySelector('.qtype-opt.active')?.dataset.kind, 'text');
       // Une question "map" déjà configurée (ex. importée d’une config faite sous GFS) reste
       // éditable : le bouton de son propre type n’est pas désactivé quand il est déjà actif.
       state.cfgQuestions = [{ id: 'q1', kind: 'map', label: 'Lieu' }];
       const body2 = mount(document.createElement('div'));
       await renderCardBody('q1', body2);
-      assert('le bouton "map" n’est pas désactivé quand c’est déjà le type de la question', !body2.querySelector('[data-kind="map"]').disabled);
+      assert('le bouton "map" n’est pas désactivé quand c’est déjà le type de la question', !body2.querySelector('[data-kind="map"]').hasAttribute('aria-disabled'));
     } finally {
       window.FORMPLUS_ENABLE_MAP = true;
     }
+  });
+
+  await group('type de la question : la liste dit le nom de chaque type, au clavier aussi', async () => {
+    state.mainTableIdCache = 'Main';
+    state.currentFormSection = { id: 1, viewRef: 1, tableRef: 1 };
+    state.cfgQuestions = [];
+    window.grist = makeGristStub({ listTables: ['Main'], fetchTable: (t) => (t === '_grist_Tables' ? { id: [1], tableId: ['Main'] } : { id: [10], colA: ['x'] }) }).grist;
+    const body = mount(document.createElement('div'));
+    await renderCardBody('__new__', body);
+    body._gone = true; // cet essai ne regarde que la liste : quitter la carte n'enregistre rien
+    const pill = body.querySelector('.qtype-pill'), menu = body.querySelector('.qtype-popover');
+    const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const names = [...menu.querySelectorAll('.qtype-opt')].map(b => b.textContent);
+    assertEqual('un nom par type, dans l’ordre des types', names, KINDS.map(k => I18n.t(`form.editor.kind.${k.id}`)));
+    pill.focus(); key(pill, 'ArrowDown');
+    assertEqual('Bas ouvre la liste sur le type actuel', [menu.classList.contains('hidden'), pill.getAttribute('aria-expanded'), document.activeElement.dataset.kind], [false, 'true', 'text']);
+    key(document.activeElement, 'ArrowDown');
+    assertEqual('…puis passe au type suivant', document.activeElement.dataset.kind, 'longtext');
+    key(document.activeElement, 'Escape');
+    assertEqual('Échap referme et rend le focus au bouton, sans changer le type', [menu.classList.contains('hidden'), document.activeElement === pill, body.querySelector('.qtype-opt.active').dataset.kind], [true, true, 'text']);
+    pill.click(); body.querySelector('[data-kind="scale"]').focus(); body.querySelector('[data-kind="scale"]').click();
+    assertEqual('un clic choisit, referme, et le bouton dit le nouveau type', [menu.classList.contains('hidden'), body.querySelector('.qtype-pill-label').textContent, document.activeElement === pill], [true, I18n.t('form.editor.kind.scale'), true]);
+  });
+
+  await group('onglets de l’éditeur : ceux du kit', async () => {
+    const tabs = [...document.querySelectorAll('#editor-tabs [role="tab"]')];
+    assertEqual('trois onglets, dans l’ordre', tabs.map(t => [t.dataset.etab, t.textContent]), ['questions', 'responses', 'settings'].map(id => [id, I18n.t(`form.tabs.${id}`)]));
+    assert('chacun nomme son panneau, et réciproquement', tabs.every(t => $(t.getAttribute('aria-controls')).getAttribute('aria-labelledby') === t.id));
+    showEditorTab('settings');
+    assertEqual('montrer un onglet le choisit', tabs.map(t => t.getAttribute('aria-selected')), ['false', 'false', 'true']);
+    assertEqual('…et ne montre que son panneau', tabs.map(t => $(t.getAttribute('aria-controls')).classList.contains('hidden')), [true, true, false]);
+    showEditorTab('questions');
+    assertEqual('retour', tabs.map(t => t.getAttribute('aria-selected')), ['true', 'false', 'false']);
   });
 
   await group('saveQuestionFromCard : réponses simples, colonne par défaut', async () => {
@@ -1978,6 +2017,128 @@ export async function runTests() {
     assertEqual('la configuration est aussi sauvegardée (ligne FormPlus_Forms)', calls.some(a => a[0][1] === FORMS_TABLE), true);
   });
 
+  await group('liste des questions : une ligne par question, une seule carte dépliée, rien ne se perd en repliant (audit du 23 déc)', async () => {
+    const jusqua = async (fn) => { for (let i = 0; i < 100 && !fn(); i++) await new Promise(r => setTimeout(r, 5)); return !!fn(); };
+    const carte = (id) => $('qlist').querySelector(`.qcard[data-id="${id}"]`);
+    const bouton = (id) => carte(id).querySelector('.qcard-toggle');
+    const visible = (id, sel) => !carte(id).querySelector(sel).classList.contains('hidden');
+    const ouvertes = () => [...$('qlist').querySelectorAll('.qcard.open')].map(c => c.dataset.id);
+    const doc = () => {
+      state.currentLink = null;
+      state.currentFormSection = { id: 1, viewRef: 1, tableRef: 1 };
+      state.mainTableIdCache = 'Main';
+      state.options = { publicUrl: null, viewRef: 1, vsId: 1, questions: [] };
+      state.expandedId = null;
+      state.cfgQuestions = [
+        { id: 'l1', kind: 'text', label: 'Votre nom', required: true, writeTable: 'Main', writeCol: 'nom', condition: null },
+        { id: 'l2', kind: 'select', label: 'Couleur', choices: ['Rouge', 'Bleu'], displayMode: 'dropdown', writeTable: 'Main', writeCol: 'couleur', condition: { mode: 'all', rules: [{ questionId: 'l1', op: 'equals', value: 'Zoé' }] } },
+        { id: 'l3', kind: 'section', label: 'Suite', description: '', condition: null },
+      ];
+      window.grist = makeGristStub({
+        listTables: ['Main'],
+        fetchTable: (t) => {
+          if (t === '_grist_Tables') return { id: [1], tableId: ['Main'] };
+          if (t === '_grist_Tables_column') return { id: [1, 2], parentId: [1, 1], colId: ['nom', 'couleur'], type: ['Text', 'Choice'], visibleCol: [0, 0] };
+          return { id: [] };
+        },
+      }).grist;
+      renderQuestionList({ reset: true });
+    };
+    doc();
+    assertEqual('trois lignes, aucune dépliée', [$('qlist').children.length, ouvertes().length], [3, 0]);
+    assertEqual('aucun formulaire de réglages construit d’avance', $('qlist').querySelectorAll('.qcard-body > *').length, 0);
+    assertEqual('la ligne dit le titre et le type', [bouton('l2').querySelector('.qcard-title').textContent, bouton('l2').querySelector('.qcard-kind').textContent], ['Couleur', I18n.t('form.editor.kind.select')]);
+    assertEqual('« Obligatoire » seulement où il faut', [visible('l1', '.qcard-req'), visible('l2', '.qcard-req')], [true, false]);
+    assertEqual('la condition se voit sur la ligne', [visible('l1', '.qcard-cond'), visible('l2', '.qcard-cond')], [false, true]);
+    assertEqual('flèches grisées aux deux bouts, avec la raison', [['l1', 'up'], ['l1', 'down'], ['l3', 'down']].map(([id, dir]) => { const b = carte(id).querySelector(`[data-move="${dir}"]`); return [b.getAttribute('aria-disabled'), b.title]; }),
+      [['true', I18n.t('form.editor.alreadyFirst')], [null, I18n.t('form.editor.moveDown')], ['true', I18n.t('form.editor.alreadyLast')]]);
+
+    bouton('l1').click();
+    assert('un clic déplie, et le dit (aria-expanded)', carte('l1').classList.contains('open') && bouton('l1').getAttribute('aria-expanded') === 'true');
+    assert('le bouton désigne le formulaire qu’il ouvre', !!document.getElementById(bouton('l1').getAttribute('aria-controls')));
+    assert('le formulaire se construit à l’ouverture', await jusqua(() => carte('l1').querySelector('.qf-label')?.value === 'Votre nom' && carte('l1').querySelector('.qcard-body')._saveNow));
+    bouton('l2').click();
+    assertEqual('en déplier une autre replie la première', ouvertes(), ['l2']);
+    assert('…et rend son formulaire', await jusqua(() => !carte('l1').querySelector('.qcard-body').firstChild));
+
+    // Une question dont on vide les options ne peut pas s'enregistrer : la saisie reste dans la carte repliée, la ligne le dit.
+    assert('la deuxième est prête', await jusqua(() => carte('l2').querySelector('.qcard-body')._saveNow));
+    const corps = carte('l2').querySelector('.qcard-body');
+    corps.querySelector('.qf-choices').value = '';
+    corps._saveNow();
+    bouton('l2').click();
+    assert('repliée incomplète : « À compléter » sur la ligne', await jusqua(() => visible('l2', '.qcard-flag')) && carte('l2').querySelector('.qcard-flag').textContent === I18n.t('form.editor.incompleteFlag'));
+    assertEqual('…la question enregistrée n’a pas changé', state.cfgQuestions[1].choices, ['Rouge', 'Bleu']);
+    renderQuestionList();
+    assert('…un redessin de la liste garde sa carte, avec la saisie', carte('l2').querySelector('.qcard-body') === corps && corps.querySelector('.qf-choices').value === '');
+    bouton('l2').click();
+    corps.querySelector('.qf-choices').value = 'Vert';
+    await corps._autoSave();
+    assertEqual('complétée : enregistrée', state.cfgQuestions[1].choices, ['Vert']);
+    assertEqual('Grist n’a rien gardé (pas de table des formulaires ici) : la ligne le dit aussi', [visible('l2', '.qcard-flag'), carte('l2').querySelector('.qcard-flag').textContent], [true, I18n.t('form.editor.notSavedFlag')]);
+
+    // Ordre : les cartes changent de place sans être refaites.
+    const c1 = carte('l1');
+    await moveQuestion('l1', 'down');
+    assertEqual('« Descendre » change l’ordre des questions et celui de l’écran', [state.cfgQuestions.map(q => q.id), [...$('qlist').children].map(c => c.dataset.id)], [['l2', 'l1', 'l3'], ['l2', 'l1', 'l3']]);
+    assert('…avec la même carte', carte('l1') === c1);
+
+    // Supprimer : retirer une carte qui a le focus déclenche son focusout ; elle ne doit pas se réenregistrer.
+    bouton('l1').click();
+    assert('la carte à supprimer est prête', await jusqua(() => carte('l1').querySelector('.qcard-body')._saveNow));
+    const del = carte('l1').querySelector('[data-del]');
+    del.focus();
+    const corps1 = carte('l1').querySelector('.qcard-body');
+    corps1._gone = true; state.cfgQuestions = state.cfgQuestions.filter(q => q.id !== 'l1'); state.expandedId = null;
+    renderQuestionList();
+    corps1._saveNow(); await corps1._settled();
+    assertEqual('une carte partie n’écrit plus rien', state.cfgQuestions.map(q => q.id), ['l2', 'l3']);
+
+    // « Annuler » d'une carte vierge
+    $('qadd').click();
+    assert('« Ajouter une question » ouvre une carte vierge en bas', await jusqua(() => carte('__new__')?.querySelector('.qcard-body')._saveNow) && $('qlist').lastElementChild === carte('__new__') && ouvertes()[0] === '__new__');
+    $('qadd').click();
+    await new Promise(r => setTimeout(r, 20));
+    assertEqual('…encore un clic sans rien y avoir mis : la même ressert', $('qlist').querySelectorAll('.qcard-new').length, 1);
+    bouton('l2').click();
+    await new Promise(r => setTimeout(r, 20));
+    assertEqual('…quittée sans y avoir touché : elle s’en va, sans rien créer', [$('qlist').querySelectorAll('.qcard-new').length, state.cfgQuestions.length], [0, 2]);
+    $('qadd').click();
+    await jusqua(() => carte('__new__')?.querySelector('.qcard-body')._saveNow);
+    carte('__new__').querySelector('.qcard-footer .qf-cancel').click();
+    await new Promise(r => setTimeout(r, 20));
+    assertEqual('« Annuler » la retire et ne crée rien', [!!carte('__new__'), state.cfgQuestions.length, state.expandedId], [false, 2, null]);
+
+    // Une question neuve : sa carte vierge devient la sienne et reste ouverte.
+    $('qadd').click();
+    await jusqua(() => carte('__new__')?.querySelector('.qcard-body')._saveNow);
+    const neuve = carte('__new__');
+    neuve.querySelector('.qf-label').value = 'Autre chose';
+    neuve.querySelector('.qtype-opt[data-kind="section"]').click();
+    document.activeElement?.blur?.();
+    await neuve.querySelector('.qcard-body')._autoSave();
+    assertEqual('créée une fois', state.cfgQuestions.filter(q => q.label === 'Autre chose').length, 1);
+    assertEqual('la même carte porte maintenant son identifiant, ouverte', [neuve.dataset.id, ouvertes()], [state.cfgQuestions[2].id, [state.cfgQuestions[2].id]]);
+    assert('…avec « Supprimer » à la place d’« Annuler »', await jusqua(() => !!neuve.querySelector('[data-del]')));
+
+    // Deux ajouts de suite : la seconde carte vierge n'attend pas l'enregistrement de la première, et une première incomplète reste là.
+    $('qadd').click();
+    await jusqua(() => carte('__new__')?.querySelector('.qcard-body')._saveNow);
+    const incomplete = carte('__new__');
+    incomplete.querySelector('.qtype-opt[data-kind="select"]').click();
+    incomplete.querySelector('.qf-label').value = 'Sans option';
+    $('qadd').click();
+    assert('la seconde s’ouvre tout de suite', !!carte('__new__') && carte('__new__') !== incomplete && ouvertes()[0] === '__new__');
+    await jusqua(() => !incomplete.querySelector('.qcard-flag').classList.contains('hidden'));
+    assertEqual('la première se replie, avec son titre et « À compléter »', [incomplete.querySelector('.qcard-title').textContent, incomplete.querySelector('.qcard-flag').textContent, incomplete.classList.contains('open')], ['Sans option', I18n.t('form.editor.incompleteFlag'), false]);
+    assertEqual('…rien n’est créé pour elle', state.cfgQuestions.some(q => q.label === 'Sans option'), false);
+    assertEqual('…et aucun identifiant n’est en double dans la page', [...$('qlist').querySelectorAll('[id]')].map(e => e.id).filter((id, i, all) => all.indexOf(id) !== i), []);
+
+    state.cfgQuestions = [];
+    renderQuestionList({ reset: true });
+    assertEqual('liste vide : dite', $('qlist-empty').classList.contains('hidden'), false);
+  });
+
   await group('renderQuestionList : fusion visuelle des champs natifs non importés dans #qlist (jalon J2)', async () => {
     state.cfgQuestions = [];
     state.expandedId = null;
@@ -2663,8 +2824,9 @@ export async function runTests() {
     assert('le bandeau de rappel est affiché', !bandeau.classList.contains('hidden'));
     assert('…il dit « pas encore publié »', bandeau.textContent.includes(I18n.t('form.link.banner.draft.title')));
     assert('…et propose de publier', $('nolink-go').textContent === I18n.t('form.link.banner.draft.btn'));
-    assert('l’adresse à diffuser est remplacée par son explication, et ses boutons sont éteints',
-      $('public-url').classList.contains('hidden') && !$('url-pending').classList.contains('hidden') && $('copy').disabled && $('open').disabled && $('qrToggle').disabled);
+    assert('l’adresse à diffuser est remplacée par son explication, et ses boutons sont grisés avec leur raison',
+      $('public-url').classList.contains('hidden') && !$('url-pending').classList.contains('hidden')
+      && ['copy', 'open', 'qrToggle'].every(id => $(id).getAttribute('aria-disabled') === 'true' && $(id).title === I18n.t('form.settings.needPublished')));
     // Les champs natifs du formulaire se lisent sans lien (route du document, jeton du widget).
     assert('les champs natifs sont lus par la route du document', urls.some(u => u === 'https://grist.example.com/o/team/api/docs/abc/forms/51?auth=JETON'));
     assert('…et aucune route de partage n’a été appelée', !urls.some(u => u.includes('/api/s/')));
@@ -2733,7 +2895,7 @@ export async function runTests() {
     assert('l’adresse à diffuser est construite', state.options.publicUrl.includes('#form=') && decodeURIComponent(state.options.publicUrl).endsWith('/forms/GOODKEY/51'));
     assertEqual('aucune section créée ni publiée de plus', ecritures(d.calls, avantLien).filter(a => a[0] === 'CreateViewSection' || a[1] === '_grist_Views_section').length, 0);
     assert('retour à l’éditeur, guide oublié', !$('editor').classList.contains('hidden') && $('step1').classList.contains('hidden') && JSON.parse(GfsLink.storageGet(PENDING_KEY) || 'null') === null);
-    assert('le bandeau confirme, l’adresse est disponible', $('nolink-banner').textContent.includes(I18n.t('form.link.banner.linked')) && !$('public-url').classList.contains('hidden') && !$('copy').disabled);
+    assert('le bandeau confirme, l’adresse est disponible', $('nolink-banner').textContent.includes(I18n.t('form.link.banner.linked')) && !$('public-url').classList.contains('hidden') && !$('copy').hasAttribute('aria-disabled') && $('qrToggle').title === I18n.t('form.settings.qrTitle'));
     assertEqual('l’adresse est affichée dans Paramètres', $('public-url').textContent, state.options.publicUrl);
     // 6. Au rechargement suivant, plus aucun rappel.
     await showConfig();
@@ -2912,7 +3074,7 @@ export async function runTests() {
     await new Promise(r => setTimeout(r, 50));
     assertEqual('toujours l’étape 1', stepNow(), '1');
     assertEqual('la phrase dit que la personne a refusé', $('guide-declined') && $('guide-declined').textContent, I18n.t('form.guide.s1.declined'));
-    assert('le bouton de l’étape 1 est là pour recommencer', !!$('guide-publish') && !$('guide-publish').disabled && $('guide-publish').textContent === I18n.t('form.guide.s1.btn'));
+    assert('le bouton de l’étape 1 est là pour recommencer', !!$('guide-publish') && !$('guide-publish').hasAttribute('aria-disabled') && $('guide-publish').textContent === I18n.t('form.guide.s1.btn'));
     assert('pas de geste à la main, ni « Form+ n’a pas pu publier »', !$('guide-open') && !guideText().includes(I18n.t('form.guide.manual.waiting')));
     assertEqual('rien n’est publié', d.doc.sections.shareOptions[d.doc.sections.id.indexOf(50)], '{}');
     assertEqual('le partage posé avant le refus reste sur la page', d.doc.pages.shareRef, [9]);
@@ -3098,7 +3260,7 @@ export async function runTests() {
     $('guide-build').click();
     for (let i = 0; i < 40 && $('editor').classList.contains('hidden'); i++) await tick();
     await tick();
-    assert('« Voir le formulaire » n’est pas éteint', !$('done').disabled);
+    assert('« Voir le formulaire » n’est pas éteint', !$('done').hasAttribute('aria-disabled'));
     $('done').click();
     for (let i = 0; i < 40 && !$('fill-card').querySelector('#preview-finish'); i++) await tick();
     assert('l’aperçu dit qu’il n’y a pas encore de lien', $('fill-card').textContent.includes(I18n.t('form.respond.previewNote')));
@@ -3372,24 +3534,24 @@ export async function runTests() {
     const card = mount(document.createElement('div'));
     card.className = 'card';
     const btn = document.createElement('button');
-    btn.className = 'primary';
+    btn.className = 'gf-btn gf-btn-primary';
     card.appendChild(btn);
     const toRgb = (hex) => { const c = hexToRgb(hex); return `rgb(${c.r}, ${c.g}, ${c.b})`; };
     const baseline = {
       bg: getComputedStyle(document.body).backgroundColor,
       card: getComputedStyle(card).backgroundColor,
-      btnImage: getComputedStyle(btn).backgroundImage,
+      btn: getComputedStyle(btn).backgroundColor,
     };
 
     const posed = paintAmbiance(root, message, false, []);
     assertEqual('le fond (--bg) devient celui du message', getComputedStyle(document.body).backgroundColor, toRgb(message.clair['--bg']));
     assertEqual('une carte (.card, --surface) devient celle du message', getComputedStyle(card).backgroundColor, toRgb(message.clair['--surface']));
-    assert('un bouton plein (button.primary, --fill) prend le dégradé du message', getComputedStyle(btn).backgroundImage.includes('gradient'));
+    assertEqual('un bouton plein du kit (.gf-btn-primary, --accent-solid) prend la couleur du message', getComputedStyle(btn).backgroundColor, toRgb(message.clair['--accent-solid']));
 
     paintAmbiance(root, null, false, posed);
     assertEqual('avec null, le fond redevient le sien', getComputedStyle(document.body).backgroundColor, baseline.bg);
     assertEqual('…une carte aussi', getComputedStyle(card).backgroundColor, baseline.card);
-    assertEqual('…et le bouton plein aussi', getComputedStyle(btn).backgroundImage, baseline.btnImage);
+    assertEqual('…et le bouton plein aussi', getComputedStyle(btn).backgroundColor, baseline.btn);
   });
 
   await group('Ambiance de GFS : widget.css ne porte aucune couleur en dur hors d\'une exception justifiée', async () => {
@@ -4920,6 +5082,29 @@ export async function runTests() {
       .filter(([, v]) => !v || typeof v.fr !== 'string' || !v.fr || typeof v.en !== 'string' || !v.en)
       .map(([k]) => k);
     assertEqual('aucune clé sans français ou sans anglais', missing, []);
+  });
+
+  // Audit d'interface du 23/12, lot 3 : des textes courts, et un seul nom pour l'app.
+  await group('textes : la phrase utile tient en 200 caractères, la suite se replie, et l’app s’appelle « Form+ »', () => {
+    // Ce qu'on lit : sans les balises, un nom de table ou de page compté pour quatre lettres.
+    const read = (t) => t.replace(/<[^>]+>/g, '').replace(/\{\w+\}/g, 'Page');
+    // Seule la fenêtre avant de publier est plus longue : elle dit tout ce que le lien ouvre, et la fenêtre commune du kit n'a pas de repli.
+    const LONG_OK = new Set(['form.editor.publishDisclosureMsg']);
+    const tooLong = Object.entries(STRINGS)
+      .filter(([k]) => !k.endsWith('More') && !LONG_OK.has(k))
+      .flatMap(([k, v]) => ['fr', 'en'].filter((l) => read(v[l]).length > 200).map((l) => `${k} (${l}, ${read(v[l]).length})`));
+    assertEqual('aucun texte de plus de 200 caractères affiché d’un bloc', tooLong, []);
+    const folded = Object.keys(STRINGS).filter((k) => k.endsWith('More'));
+    assertEqual('chaque suite repliée a sa phrase utile', folded.filter((k) => !STRINGS[k.slice(0, -4)]), []);
+    // « FormPlus_Forms », « FormPlus_Respondents » : de vrais noms de tables, à garder tels quels.
+    const oldName = Object.entries(STRINGS).filter(([, v]) => /FormPlus(?!_)/.test(v.fr + v.en)).map(([k]) => k);
+    assertEqual('plus aucun texte ne dit « FormPlus »', oldName, []);
+    const internal = document.querySelector('[data-i18n="form.internal.descMore"]').closest('details.more');
+    assert('le mode interne : la suite est repliée, juste sous sa phrase', internal && !internal.open && internal.previousElementSibling.dataset.i18n === 'form.internal.desc');
+    assertEqual('…et le repli porte le même mot partout', [...document.querySelectorAll('#config details.more > summary')].map((x) => x.textContent).filter((x) => x !== I18n.t('form.more')), []);
+    const body = document.createElement('div');
+    body.innerHTML = moreHtml('form.editor.mapHintMore');
+    assert('moreHtml donne la même forme que la page', !!body.querySelector('details.more:not([open]) > summary + p') && body.querySelector('p').textContent === I18n.t('form.editor.mapHintMore'));
   });
 
   await group('applyBranding : la couleur personnalisée va sur #fill, jamais sur <html>', () => {

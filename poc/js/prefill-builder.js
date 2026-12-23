@@ -4,6 +4,7 @@ import { state } from './state.js';
 import { fetchNativeForm } from './grist-meta.js';
 import { layoutOrder } from './respond.js';
 import { diag } from './diag.js';
+import { grey } from './ui.js';
 import { PREFILLABLE_KINDS, isNativePrefillable, nativeOptions, buildPrefilledUrl } from './prefill.js';
 
 // ───────────────────────── Générateur de lien prérempli (onglet Paramètres) ─────────────────────────
@@ -104,7 +105,7 @@ function updateResult() {
   const base = state.options?.publicUrl || '';
   const url = buildPrefilledUrl(base, collectEntries(host));
   $('prefill-url').textContent = url;
-  $('prefill-copy').disabled = !base; $('prefill-open').disabled = !base;
+  ['prefill-copy', 'prefill-open'].forEach(id => grey($(id), base ? '' : I18n.t('form.settings.needPublished')));
 }
 
 function renderPrefillBuilder() {

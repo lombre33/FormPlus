@@ -138,17 +138,22 @@ const sectionIds = async () => (await records('_grist_Views_section')).map((r) =
     await page.keyboard.press('Control+V');
   };
   const nQuestions = async () => ((await rows())[0]?.def.questions || []).length;
-  // Ajoute une question au clavier et attend qu'elle soit dans le document (jamais un délai fixe : l'écriture suit la vitesse de Grist).
+  // Ajoute une question et attend qu'elle soit dans le document (jamais un délai fixe : l'écriture suit la vitesse de Grist).
+  // La liste est repliée, une ligne par question (lot 1 de l'interface) : la carte vierge s'ouvre sur « Ajouter une question », la replier la crée.
   const addQuestion = async (w, label, { kind = null } = {}) => {
     const before = await nQuestions();
-    await w.click('#qadd');
-    if (kind) {
-      await w.locator('[data-role="type-toggle"]:visible').last().click();
-      await w.locator(`.qtype-popover:not(.hidden) .qtype-opt[data-kind="${kind}"]`).evaluate((el) => el.click());
-    }
-    await w.locator('.qf-label').last().fill(label);
-    await w.locator('.qf-label').last().blur();
+    const blank = w.locator('#qlist > .qcard[data-id="__new__"]');
+    if (!(await blank.count())) await w.click('#qadd');
+    await blank.waitFor({ timeout: 10000 });
+    if (kind) await blank.locator(`.qtype-opt[data-kind="${kind}"]`).evaluate((el) => el.click());
+    await blank.locator('.qf-label').fill(label);
+    await blank.locator('.qcard-toggle').click();
     for (let i = 0; i < 40 && (await nQuestions()) <= before; i++) await page.waitForTimeout(500);
+  };
+  // Ouvre la ligne de la dernière question créée (la carte se construit à l'ouverture) : seule une carte ouverte porte la corbeille.
+  const openLastQuestion = async (w) => {
+    await w.locator('#qlist > .qcard:not(.qcard-native):not([data-id="__new__"])').last().locator('.qcard-toggle').click();
+    await w.locator('.qcard.open [data-del]').waitFor({ timeout: 10000 });
   };
   const dialogOpen = (w) => w.locator('#pp-dialog-modal:visible').count().then((n) => n > 0);
 
@@ -168,7 +173,8 @@ const sectionIds = async () => (await records('_grist_Views_section')).map((r) =
   check('mise en place : la copie gérée est une autre section que le formulaire natif', C1 != null && A1 != null && C1 !== A1, `${C1} / ${A1}`);
 
   // ───────────────────────── 4. Supprimer une question ─────────────────────────
-  const del = w.locator('[data-del]:visible');
+  const del = w.locator('.qcard.open [data-del]');
+  await openLastQuestion(w);
   await del.last().click(); // un vrai clic : la corbeille prend le focus, comme pour la personne
   await page.waitForTimeout(1200);
   const askedDelete = await dialogOpen(w);
@@ -178,6 +184,7 @@ const sectionIds = async () => (await records('_grist_Views_section')).map((r) =
     await w.locator('#pp-dialog-modal button:visible:not(.pp-modal-primary)').first().click();
     await page.waitForTimeout(1200);
     check('4. « Annuler » ne supprime rien', (await nQuestions()) === 3, String(await nQuestions()));
+    if (!(await del.count())) await openLastQuestion(w);
     await del.last().click();
     await w.locator('#pp-dialog-modal:visible .pp-modal-primary').click();
     await page.waitForTimeout(3000); // le temps qu'un enregistrement tardif la ressuscite, s'il y en avait un

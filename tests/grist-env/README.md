@@ -330,6 +330,35 @@ l'écriture, et quand Grist refuse encore (écriture simulée dans le cadre) la 
 enregistré » propose d'abandonner (annuler : `{ ferme: false }`). Joué sur l'ancien code, A, B, C, D, F et G sont rouges.
 Sur un document neuf il accepte lui-même la fenêtre d'accord « Créer la table FormPlus_Forms ».
 
+## La liste des questions (audit d'interface du 23 déc 2026)
+
+`e2e-question-list.js` (avec ou sans `FORMPLUS_CSP=1`, même banc, 25 s) joue l'éditeur dans un panneau de 700 × 400 : une ligne par
+question, une seule carte dépliée, « Ajouter une question » toujours à l'écran. Il mesure l'écran **et** le document : ajouter deux
+questions de suite, laisser une question incomplète (repliée, « À compléter », jamais perdue), replier juste après une frappe,
+flèches et glisser-déposer, dupliquer, annuler une carte vierge, supprimer (la question ne revient plus dans le document : avant,
+le champ quitté par la suppression la réenregistrait), clavier, retour de l'aperçu sur la question ouverte. Il vérifie aussi que
+la liste des types dit ses 19 noms sans défiler, et qu'un bouton grisé (`aria-disabled`, jamais `disabled`) dit sa raison au clic :
+Playwright refuse de cliquer un tel bouton sans `{ force: true }`.
+Dans les autres essais, une question se modifie donc en ouvrant d'abord sa ligne.
+
+## Les défauts de fonctionnement de l'audit d'interface (23 déc 2026)
+
+`e2e-audit-defects.js` (sans `FORMPLUS_CSP`, même banc, ~1 min, 45 contrôles) rejoue contre un vrai Grist les huit défauts vus pendant les
+mesures de l'audit, dans l'ordre où ils ont été reproduits **avant** d'être corrigés. Il lit la vraie clé de partage dans `home.sqlite3`
+(les adresses de `grist-test-doc.json` portent le `linkId`, donc 404) et tape les liens au clavier (Ctrl+V). Mesuré : (4) supprimer une
+question demande confirmation, « Annuler » ne touche à rien, et la question supprimée ne revient pas (vrai clic : la corbeille prend
+le focus, un `evaluate(el.click())` ne reproduisait pas la résurrection) ; (3) « Configuration » dans « Voir le formulaire » pose la question
+de sortie quand une réponse est commencée ; (5) un visiteur à 700 × 400 d'un formulaire à plusieurs pages arrive en haut (`scrollY === 0`,
+avant : 187 px, le titre à −103) ; (1) « Changer de formulaire source » vide le champ du lien, un collage le remplace, deux liens collés
+sont refusés ; (6) Échap ferme la liste des tables ; (2) le lien de la copie gérée garde sa copie et ses questions et le dit, le lien d'une
+copie gérée pour un autre formulaire est refusé ; (H) un changement de source ne crée plus une seconde ligne dans `FormPlus_Forms` (avant :
+deux lignes pour le même widget, et un autre navigateur rouvrait l'ANCIEN formulaire) ; (7) GFS simulé : « Nouveau > Formulaire » avec le
+panneau d'un modèle, ou le champ de collage, ouvert ramène aux choix de départ ; (8) ni « HTTP 404 » ni « Failed to fetch » à l'écran.
+Une question se crée en repliant la carte vierge, et la corbeille n'est que sur une carte ouverte (liste repliée du lot 1).
+**Pièges** : `e2e-same-link.js` attendait deux lignes après un changement de source, il en attend une ; une fenêtre du kit laissée ouverte par un
+groupe de `#test` bloque les groupes suivants (le second collage d'un même lien ouvre maintenant une notice, que le test ferme).
+Plusieurs essais voisins ne passent que sur un document **neuf** (`grist_test_doc.py`, voir plus haut) : ils laissent des lignes et des tables derrière eux.
+
 ## Préremplir des réponses par l'adresse (4 déc 2026)
 
 `e2e-prefill.js` (avec ou sans `FORMPLUS_CSP=1`, même banc) joue la demande d'Antoine de bout en bout : parcours guidé
@@ -533,6 +562,8 @@ tester la suite du transport 1 en anonyme.
 - `e2e-test-mode.js` — mode test du concepteur : « obligatoire » ne le bloque pas dans Grist, bloque toujours un visiteur (voir plus haut).
 - `e2e-prefill.js` — préremplir des réponses par l'adresse : cases de l'éditeur, générateur de lien, visiteur anonyme, cas limites (voir plus haut).
 - `e2e-autosave.js` — « toujours enregistré » : la frappe s'écrit sans quitter le champ, `fermer` de GFS écrit d'abord (voir plus haut).
+- `e2e-audit-defects.js` — les huit défauts de fonctionnement de l'audit du 23 déc : suppression, « Configuration », visiteur d'un formulaire à pages, changement de source, Échap, lien déjà géré, « Nouveau » dans GFS, erreurs en mots (voir plus haut).
+- `e2e-question-list.js` — la liste des questions repliées : ajouter, replier, déplacer, dupliquer, supprimer (voir plus haut).
 - `e2e-draft-reload.js` — le brouillon du panneau d'un modèle chez GFS et le bouton « Recharger la page » (voir plus haut).
 - `modeles-captures.js` — les vignettes des modèles (voir plus haut).
 - `start-grist-test.sh` — le script de démarrage.

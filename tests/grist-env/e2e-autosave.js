@@ -253,6 +253,7 @@ const questionColumns = async (tableId) => {
   w = await openWidget({ opening: { fichier: { id: String(rowId), type: 'formulaire' }, type: 'formulaire', dossier: '', raison: 'fichier' } });
   await w.locator('#editor:visible').waitFor({ timeout: 20000 });
   await w.click('[data-etab="questions"]');
+  await w.locator('.qcard[data-id] .qcard-toggle').first().click(); // les questions s'ouvrent repliées
   const lab2 = w.locator('.qcard[data-id] .qf-label').first();
   await lab2.click();
   await lab2.fill('Écrit avant de fermer');

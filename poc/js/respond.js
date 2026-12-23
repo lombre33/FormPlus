@@ -305,8 +305,8 @@ export function renderExtraQuestion(q) {
         (q.choices || []).map((c, i) => `<li class="pv-ranking-item" data-value="${esc(c)}">
           <span class="pv-ranking-rank">${i + 1}</span><span class="pv-ranking-label">${esc(c)}</span>
           <span class="pv-ranking-btns">
-            <button type="button" class="icon-btn" data-rank="up" aria-label="${esc(I18n.t('form.respond.rankUp', { choice: c }))}">${ICONS.arrowUp}</button>
-            <button type="button" class="icon-btn" data-rank="down" aria-label="${esc(I18n.t('form.respond.rankDown', { choice: c }))}">${ICONS.arrowDown}</button>
+            <button type="button" data-rank="up" aria-label="${esc(I18n.t('form.respond.rankUp', { choice: c }))}">${ICONS.arrowUp}</button>
+            <button type="button" data-rank="down" aria-label="${esc(I18n.t('form.respond.rankDown', { choice: c }))}">${ICONS.arrowDown}</button>
           </span></li>`).join('') +
         `</ol></div>`;
       break;
@@ -317,7 +317,7 @@ export function renderExtraQuestion(q) {
       // pour un répondant qui ne peut pas voir ou utiliser le canevas (WCAG 2.1.1 Clavier).
       input = `<div id="eq-${q.id}" class="pv-signature" role="group" aria-labelledby="${labelId}" data-drawn="0">
         <canvas class="pv-signature-canvas" width="500" height="160"></canvas>
-        <button type="button" class="qf-link pv-sign-clear">${ICONS.trash}<span>${I18n.t('form.respond.clearSignature')}</span></button>
+        <button type="button" class="pv-sign-clear">${ICONS.trash}<span>${I18n.t('form.respond.clearSignature')}</span></button>
       </div>`;
       break;
     case 'map':
@@ -779,6 +779,11 @@ export async function renderFill({ fragmentLink = fragmentFormLink, prefillParam
   state.canEdit = await probeCanEdit(state.options?.vsId ?? link.vsId);
   diag({ event: 'canEdit', canEdit: state.canEdit });
   $('fill-toolbar').classList.toggle('hidden', !state.canEdit);
+  // Le concepteur a une seule rangée d'outils (mode test, thème, « Configuration ») ; le visiteur, qui n'a pas cette barre, garde
+  // le bouton du thème à sa place. C'est le même bouton, déplacé : son écouteur et son icône le suivent.
+  $('fill').classList.toggle('designer', state.canEdit === true);
+  if (state.canEdit) $('edit').before($('themeToggle')); else $('theme-row').append($('themeToggle'));
+  $('theme-row').classList.toggle('hidden', state.canEdit === true);
   // Mode test : un visiteur ne l'a jamais ; le concepteur l'a par défaut (sauf mode interne, voir testSkipDefault),
   // et son choix, une fois fait, survit aux réaffichages (retour de la configuration).
   if (!state.canEdit) state.testSkipRequired = false;
@@ -835,7 +840,7 @@ export async function renderFill({ fragmentLink = fragmentFormLink, prefillParam
       ${description ? `<p class="muted">${esc(description)}</p>` : ''}
     </div>
     <div class="respond-body">
-      ${preview ? `<div class="pv-preview-note" role="note"><span>${I18n.t('form.respond.previewNote')}</span><button type="button" class="primary" id="preview-finish">${I18n.t('form.respond.previewFinishBtn')}</button></div>` : ''}
+      ${preview ? `<div class="pv-preview-note" role="note"><span>${I18n.t('form.respond.previewNote')}</span><button type="button" class="gf-btn gf-btn-primary" id="preview-finish">${I18n.t('form.respond.previewFinishBtn')}</button></div>` : ''}
       <p class="muted">${I18n.t('form.respond.requiredFieldsNote')} <strong id="test-skip-note" class="${testSkipsRequired() ? '' : 'hidden'}">${I18n.t('form.respond.testSkipRequiredNote')}</strong></p>
       <form id="f" novalidate>
         ${paginated ? '' : nativeRows}

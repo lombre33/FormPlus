@@ -14,8 +14,8 @@ export const STRINGS = {
   'form.start.question': { fr: 'Comment voulez-vous démarrer ?', en: 'How do you want to start?' },
   'form.start.existingTitle': { fr: "Repartir d'un formulaire existant", en: 'Start from an existing form' },
   'form.start.existingDesc': {
-    fr: "Utiliser un formulaire natif déjà publié dans ce document. FormPlus en crée une copie dédiée, sans jamais modifier l'original.",
-    en: 'Use a native form already published in this document. FormPlus creates a dedicated copy of it, never modifying the original.',
+    fr: 'Utiliser un formulaire natif déjà publié dans ce document. Form+ en crée une copie dédiée, sans jamais modifier l\'original.',
+    en: 'Use a native form already published in this document. Form+ creates a dedicated copy of it, without ever changing the original.',
   },
   'form.start.scratchTitle': { fr: 'Partir de zéro', en: 'Start from scratch' },
   'form.start.scratchDesc': {
@@ -33,13 +33,13 @@ export const STRINGS = {
   'form.scratch.newNameLabel': { fr: 'Nom de la nouvelle table, réponses par défaut', en: 'Name of the new table, defaults to responses' },
   'form.scratch.defaultTableName': { fr: 'Réponses', en: 'Responses' },
   'form.scratch.newNameHint': {
-    fr: 'Si une table de ce nom existe déjà, elle est réutilisée ; sinon FormPlus la crée pour vous.',
-    en: 'If a table with this name already exists, it is reused; otherwise FormPlus creates it for you.',
+    fr: 'Si une table de ce nom existe déjà, elle est réutilisée ; sinon Form+ la crée pour vous.',
+    en: 'If a table with this name already exists, it is reused; otherwise Form+ creates it for you.',
   },
   'form.scratch.pickExistingLabel': { fr: 'Table à utiliser', en: 'Table to use' },
   'form.scratch.existingHint': {
-    fr: 'FormPlus ajoute à Grist une nouvelle page avec un formulaire vide, relié à cette table existante.',
-    en: 'FormPlus adds a new page to Grist with an empty form, linked to this existing table.',
+    fr: 'Form+ ajoute à Grist une nouvelle page avec un formulaire vide, relié à cette table existante.',
+    en: 'Form+ adds a new page to Grist with an empty form, linked to this existing table.',
   },
   'form.scratch.createBtn': { fr: 'Créer le formulaire', en: 'Create the form' },
 
@@ -53,11 +53,20 @@ export const STRINGS = {
   'form.tabs.questions': { fr: 'Questions', en: 'Questions' },
   'form.tabs.responses': { fr: 'Réponses', en: 'Responses' },
   'form.tabs.settings': { fr: 'Paramètres', en: 'Settings' },
-  'form.questions.hint': {
-    fr: 'Les champs du formulaire natif apparaissent aussi ici (bordure en pointillés) : cliquez « Personnaliser ce champ » pour les régler comme une question.',
-    en: 'The native form\'s fields appear here too (dashed border): click "Customize this field" to configure them like a question.',
-  },
-  'form.questions.empty': { fr: 'Aucune question supplémentaire pour l\'instant.', en: 'No additional question yet.' },
+  'form.tabs.label': { fr: 'Parties du formulaire', en: 'Form sections' },
+  'form.questions.emptyTitle': { fr: 'Aucune question pour le moment', en: 'No question yet' },
+  'form.questions.emptyText': { fr: 'Ajoutez la première avec le bouton ci-dessous.', en: 'Add the first one with the button below.' },
+  'form.responses.emptyTitle': { fr: 'Aucune réponse pour le moment', en: 'No response yet' },
+  'form.responses.emptyText': { fr: 'Elles arriveront dans la table « {table} ».', en: 'They will arrive in the “{table}” table.' },
+  'form.responses.emptyBtn': { fr: 'Voir l’adresse à diffuser', en: 'See the address to share' },
+  // Un bouton grisé dit pourquoi (consigne GFS 047) : en infobulle, et au clic.
+  // Le repli des longues explications (ui.js moreHtml, widget.html) : la phrase utile reste, le reste s'ouvre d'un clic. Clé « …More » = la suite, mot pour mot.
+  'form.more': { fr: 'En savoir plus', en: 'Learn more' },
+  'form.busy': { fr: 'En cours…', en: 'In progress…' },
+  'form.settings.needPublished': { fr: 'Disponible une fois le formulaire publié et son lien collé.', en: 'Available once the form is published and its link pasted.' },
+  'form.editor.alreadyFirst': { fr: 'Cette question est déjà la première.', en: 'This question is already the first one.' },
+  'form.editor.alreadyLast': { fr: 'Cette question est déjà la dernière.', en: 'This question is already the last one.' },
+  'form.editor.typeListAria': { fr: 'Type de la question', en: 'Question type' },
 
   // ───────────────────────── widget.html : Paramètres, adresse ─────────────────────────
   'form.settings.urlHeading': { fr: 'Adresse à diffuser', en: 'Address to share' },
@@ -84,7 +93,10 @@ export const STRINGS = {
   'form.appearance.descLabel': { fr: 'Description', en: 'Description' },
   'form.appearance.descPlaceholder': { fr: 'Facultatif', en: 'Optional' },
   'form.appearance.logoLabel': { fr: "Logo ou image d'en-tête", en: 'Logo or header image' },
-  'form.appearance.logoLegacyNote': { fr: "L'ancien logo, saisi par adresse, n'est plus affiché (les images sont maintenant intégrées au formulaire). Collez une image ou prenez une pièce jointe du document : l'ancienne adresse disparaît à l'enregistrement.", en: 'The former logo, entered as a web address, is no longer shown (images are now stored inside the form). Paste an image or pick an attachment from the document: the old address goes away when you save.' },
+  'form.appearance.logoLegacyNote': {
+    fr: 'L\'ancien logo, saisi par adresse, n\'est plus affiché : les images sont maintenant dans le formulaire. Collez une image ou prenez une pièce jointe du document pour le remplacer.',
+    en: 'The former logo, entered as a web address, is no longer shown: images are now stored inside the form. Paste an image or pick an attachment from the document to replace it.',
+  },
   'form.appearance.emojiLabel': { fr: "Icône d'en-tête (emoji, facultatif, remplace le logo)", en: 'Header icon (emoji, optional, replaces the logo)' },
   'form.appearance.accentLabel': { fr: "Couleur d'accent", en: 'Accent color' },
   'form.appearance.resetColorBtn': { fr: 'Réinitialiser la couleur', en: 'Reset the color' },
@@ -104,8 +116,12 @@ export const STRINGS = {
   // ───────────────────────── widget.html : Mode interne ─────────────────────────
   'form.internal.heading': { fr: 'Mode interne', en: 'Internal mode' },
   'form.internal.desc': {
-    fr: "Pour un formulaire ouvert directement sur une page de ce document Grist (pas via le lien public), par des personnes qui ont déjà un compte et un accès au document. Permet de réserver certaines questions à certaines adresses. Donnez d'abord à ces personnes un accès en écriture au document (règle d'accès ou rôle Éditeur) : sans ça, le mode interne ne peut pas fonctionner pour elles. Confort d'affichage, pas une protection : seules les règles d'accès du document protègent vraiment une donnée sensible.",
-    en: "For a form opened directly on a page of this Grist document (not via the public link), by people who already have an account and access to the document. Lets you reserve some questions to specific addresses. First give these people write access to the document (an access rule or Editor role): without that, internal mode cannot work for them. A display convenience, not real protection: only the document's access rules truly protect sensitive data.",
+    fr: 'Pour un formulaire ouvert directement sur une page de ce document Grist (pas via le lien public), par des personnes qui ont déjà un compte et un accès au document.',
+    en: 'For a form opened directly on a page of this Grist document (not via the public link), by people who already have an account and access to the document.',
+  },
+  'form.internal.descMore': {
+    fr: 'Permet de réserver certaines questions à certaines adresses. Donnez d\'abord à ces personnes un accès en écriture au document (règle d\'accès ou rôle Éditeur) : sans ça, le mode interne ne peut pas fonctionner pour elles. Confort d\'affichage, pas une protection : seules les règles d\'accès du document protègent vraiment une donnée sensible.',
+    en: 'Lets you reserve some questions to specific addresses. First give these people write access to the document (an access rule or Editor role): without that, internal mode cannot work for them. A display convenience, not real protection: only the document\'s access rules truly protect sensitive data.',
   },
   'form.internal.toggleLabel': { fr: 'Activer le mode interne', en: 'Enable internal mode' },
   'form.internal.enabling': { fr: 'Préparation du mode interne…', en: 'Setting up internal mode…' },
@@ -115,8 +131,8 @@ export const STRINGS = {
   // ───────────────────────── widget.html : répondant, secours ─────────────────────────
   'form.respond.configBtn': { fr: 'Configuration', en: 'Configuration' },
   'form.standalone.desc1': {
-    fr: "Cette page est un widget Grist. Ajoutez-la dans un document : Ajouter un widget, Personnalisé, URL personnalisée, puis collez l'adresse de cette page. Niveau d'accès : accès complet, nécessaire au concepteur pour retrouver la page et gérer les questions.",
-    en: "This page is a Grist widget. Add it to a document: Add widget, Custom, Custom URL, then paste this page's address. Access level: full access, needed by the designer to find the page again and manage the questions.",
+    fr: 'Cette page est un widget Grist. Dans un document : Ajouter un widget, Personnalisé, URL personnalisée, puis collez l\'adresse de cette page. Niveau d\'accès : accès complet, pour gérer les questions.',
+    en: 'This page is a Grist widget. In a document: Add widget, Custom, Custom URL, then paste this page\'s address. Access level: full access, to manage the questions.',
   },
   'form.standalone.publicFormA': {
     fr: 'Pour répondre à un formulaire hors de Grist (sans passer par une page Grist), utilisez',
@@ -189,22 +205,28 @@ export const STRINGS = {
   // cadre avant que la configuration n'ait pu être enregistrée : aucune ligne écrite, et chaque
   // nouvel essai ajoute une copie orpheline de plus.
   'form.editor.sourceOnWidgetPage': {
-    fr: "Ce widget est posé sur la même page que ce formulaire natif : le dupliquer rechargerait ce cadre avant d'avoir pu enregistrer quoi que ce soit (rien ne serait créé pour de bon, et chaque essai laisserait une copie orpheline). Déplacez d'abord ce widget seul sur une autre page (ou ce formulaire sur la sienne), puis collez à nouveau ce lien.",
-    en: "This widget is on the same page as this native form: duplicating it would reload this frame before anything could be saved (nothing would actually be created, and each attempt would leave one more orphaned copy). Move this widget alone to another page first (or this form to its own), then paste this link again.",
+    fr: 'Rien n\'a été créé : ce widget est sur la même page que ce formulaire, et la copie le rechargerait avant l\'enregistrement. Déplacez ce widget seul sur une autre page, puis collez à nouveau ce lien.',
+    en: 'Nothing was created: this widget is on the same page as this form, and the copy would reload it before saving. Move this widget alone to another page, then paste this link again.',
   },
   'form.editor.pageAlreadyManaged': {
-    fr: 'Cette page porte déjà un autre formulaire géré par FormPlus (identifiant {vsId}) : par sécurité, deux formulaires ne doivent jamais partager la même page (donc le même lien public pourrait aussi écrire dans l\'autre). Publiez ce nouveau formulaire sur sa propre page Grist avant de coller son lien ici.',
-    en: 'This page already hosts another form managed by FormPlus (id {vsId}): for safety, two forms must never share the same page (their public link could then also write into the other). Publish this new form on its own Grist page before pasting its link here.',
+    fr: 'Cette page porte déjà un autre formulaire géré par Form+ (n° {vsId}) : un même lien public ouvrirait les deux. Publiez ce nouveau formulaire sur sa propre page Grist, puis collez son lien ici.',
+    en: 'This page already hosts another form managed by Form+ (no. {vsId}): a single public link would open both. Publish this new form on its own Grist page, then paste its link here.',
   },
   'form.editor.duplicating': { fr: "Duplication du formulaire (le vôtre n'est jamais modifié)…", en: 'Duplicating the form (yours is never modified)…' },
   'form.editor.duplicateError': { fr: 'Impossible de dupliquer ce formulaire ({message}).', en: 'Could not duplicate this form ({message}).' },
-  'form.editor.dupNote': { fr: 'Copie du formulaire créée pour FormPlus, le vôtre est inchangé. ', en: 'A copy of the form was created for FormPlus, yours is unchanged. ' },
+  'form.editor.dupNote': {
+    fr: 'Copie du formulaire créée pour Form+, le vôtre est inchangé. ',
+    en: 'A copy of the form was created for Form+, yours is unchanged. ',
+  },
   // Consigne GFS 013, points 3 et 4 : avant de rendre quoi que ce soit public, dire en mots
   // simples ce que le lien va ouvrir, et n'écrire qu'après un geste explicite de la personne.
-  'form.editor.publishDisclosureTitle': { fr: 'Avant de publier cette copie', en: 'Before publishing this copy' },
+  'form.editor.publishDisclosureTitle': {
+    fr: 'Publier une copie de ce formulaire ?',
+    en: 'Publish a copy of this form?',
+  },
   'form.editor.publishDisclosureMsg': {
-    fr: 'FormPlus va créer une copie de ce formulaire natif et la publier tout de suite, sous la clé de partage déjà en place sur cette page (aucune republication manuelle). À partir de ce moment, n\'importe qui avec le nouveau lien pourra ajouter des lignes à la table « {table} » (dans ses colonnes affichées comme dans celles que le formulaire ne montre pas), mais ne pourra ni lire, ni modifier, ni supprimer une ligne déjà là. Le formulaire natif d\'origine, lui, n\'est pas touché.',
-    en: 'FormPlus will create a copy of this native form and publish it right away, under the sharing key already in place on this page (no manual republishing). From then on, anyone with the new link will be able to add rows to the table "{table}" (in its displayed columns as well as the ones the form does not show), but will not be able to read, change, or delete an existing row. The original native form itself is not touched.',
+    fr: 'Form+ copie ce formulaire et publie la copie tout de suite. Toute personne qui a le lien pourra ajouter une ligne à la table « {table} », dans toutes ses colonnes, même celles que le formulaire ne montre pas, sans rien lire, modifier ni supprimer. Votre formulaire d\'origine ne change pas.',
+    en: 'Form+ copies this form and publishes the copy right away. Anyone with the link will be able to add a row to the table "{table}", in all its columns, even ones the form does not show, but never read, change or delete one. Your original form does not change.',
   },
   'form.editor.publishDisclosureConfirmBtn': { fr: 'Publier la copie', en: 'Publish the copy' },
   'form.editor.publishDeclined': {
@@ -217,21 +239,21 @@ export const STRINGS = {
     en: 'Configuration set for this session only: click <strong>Save</strong> in the widget bar to keep it.',
   },
   'form.editor.multiWidgetAmbiguous': {
-    fr: "Plusieurs widgets personnalisés utilisant ce même fichier existent sur la page {page} : impossible de savoir lequel enregistrer. Supprimez les widgets FormPlus superflus laissés par d'anciens essais sur cette page, ne gardez que celui-ci, puis cliquez de nouveau sur Générer l'adresse.",
-    en: 'Several custom widgets using this same file exist on page {page}: impossible to know which one to save to. Remove the extra FormPlus widgets left by earlier attempts on this page, keep only this one, then click Generate the address again.',
+    fr: 'Plusieurs widgets Form+ sont sur la page {page} : impossible de savoir lequel enregistrer. Supprimez ceux laissés par d\'anciens essais, gardez celui-ci, puis cliquez de nouveau sur Générer l\'adresse.',
+    en: 'Several Form+ widgets are on page {page}: impossible to know which one to save to. Remove those left by earlier attempts, keep this one, then click Generate the address again.',
   },
   'form.editor.pageUnreadable': {
-    fr: "Impossible de déterminer la page de ce widget (adresse de la page Grist illisible). L'adresse pointe vers la page du formulaire natif (page {page}), qui affichera aussi son propre habillage.",
-    en: "Could not determine this widget's page (the Grist page address is unreadable). The address points to the native form's page (page {page}), which will also show its own chrome.",
+    fr: 'Impossible de lire l\'adresse de la page Grist de ce widget. L\'adresse à diffuser mène donc à la page du formulaire natif (page {page}), qui se verra aussi.',
+    en: 'Could not read the address of this widget\'s Grist page. The address to share therefore leads to the native form\'s page (page {page}), which will show too.',
   },
   'form.editor.samePageExtra': { fr: ', avec {n} widgets personnalisés dessus', en: ', with {n} custom widgets on it' },
   'form.editor.samePageWarning': {
-    fr: "Le widget est sur la même page ({page}) que le formulaire natif{extra}. L'adresse fonctionnera, mais affichera aussi l'habillage du formulaire natif au-dessus ou à côté. Pour un rendu plus propre, déplacez ce widget seul sur une autre page : la clé reste valable, elle porte sur la table, pas sur la page.",
-    en: "The widget is on the same page ({page}) as the native form{extra}. The address will work, but will also show the native form's chrome above or beside it. For a cleaner result, move this widget alone to another page: the key stays valid, it is tied to the table, not the page.",
+    fr: 'Le widget est sur la même page ({page}) que le formulaire natif{extra} : l\'adresse fonctionnera, mais le montrera aussi. Pour l\'éviter, déplacez ce widget seul sur une autre page : la clé reste valable.',
+    en: 'The widget is on the same page ({page}) as the native form{extra}: the address will work, but will show it too. To avoid this, move this widget alone to another page: the key stays valid.',
   },
   'form.editor.cleanPage': {
-    fr: "Le widget est seul sur la page {widgetPage}, distincte de la page {formPage} qui porte le formulaire natif. L'adresse n'affichera que ce widget : c'est la configuration la plus propre.",
-    en: 'The widget is alone on page {widgetPage}, separate from page {formPage} which holds the native form. The address will only show this widget: this is the cleanest setup.',
+    fr: 'Le widget est seul sur la page {widgetPage}, le formulaire natif est sur la page {formPage} : l\'adresse ne montrera que ce widget.',
+    en: 'The widget is alone on page {widgetPage}, the native form is on page {formPage}: the address will only show this widget.',
   },
   'form.editor.clipboardReadDenied': { fr: 'Lecture du presse-papiers refusée : collez le lien dans le champ avec Ctrl+V.', en: 'Clipboard read denied: paste the link into the field with Ctrl+V.' },
   'form.editor.copyFallbackMsg': { fr: 'Copiez cette adresse :', en: 'Copy this address:' },
@@ -261,8 +283,8 @@ export const STRINGS = {
     en: 'Form+ publishes the form of table "{table}" so it can receive answers. The link stays secret until you share it.',
   },
   'form.guide.s1.access': {
-    fr: 'Dès la publication, toute personne qui aura le lien pourra envoyer des réponses dans « {table} » (dans toutes ses colonnes, même celles que le formulaire ne montre pas). Elle ne pourra jamais en lire, modifier ni supprimer.',
-    en: 'Once published, anyone with the link will be able to send answers into "{table}" (in all its columns, even ones the form does not show). They will never be able to read, change or delete any.',
+    fr: 'Une fois publié, toute personne qui a le lien pourra envoyer des réponses dans « {table} » (dans toutes ses colonnes, même celles que le formulaire ne montre pas), sans rien lire, modifier ni supprimer.',
+    en: 'Once published, anyone with the link will be able to send answers into "{table}" (in all its columns, even ones the form does not show), but never read, change or delete any.',
   },
   'form.guide.s1.accessWrites': {
     fr: 'Les questions que vous avez ajoutées écrivent aussi dans {tables} : ces tables s\'ouvrent de la même façon (envoi seul, jamais de lecture).',
@@ -279,8 +301,8 @@ export const STRINGS = {
   // « Même lien que… » : seulement quand un autre formulaire de Form+ est déjà publié (clé connue).
   'form.guide.same.label': { fr: 'Même lien que « {name} » : rien à copier.', en: 'Same link as "{name}": nothing to copy.' },
   'form.guide.same.cost': {
-    fr: 'Une seule adresse ouvre alors les deux formulaires, et si elle fuit, elle les ouvre tous les deux (chacun reçoit des lignes dans sa propre table). Dépublier l\'un dans Grist ferme aussi le lien de l\'autre.',
-    en: 'A single address then opens both forms, and if it leaks it opens both (each one receives rows in its own table). Unpublishing one in Grist also closes the other\'s link.',
+    fr: 'Une seule adresse ouvre alors les deux formulaires (chacun reçoit des lignes dans sa propre table) : si elle fuit, elle ouvre les deux. Dépublier l\'un dans Grist ferme aussi le lien de l\'autre.',
+    en: 'A single address then opens both forms (each one receives rows in its own table): if it leaks, it opens both. Unpublishing one in Grist also closes the other\'s link.',
   },
   'form.guide.same.notOpen': {
     fr: 'Le lien du premier formulaire n\'ouvre pas encore celui-ci. Copiez son lien dans Grist, comme d\'habitude.',
@@ -433,6 +455,11 @@ export const STRINGS = {
   'form.editor.moveUp': { fr: 'Monter', en: 'Move up' },
   'form.editor.moveDown': { fr: 'Descendre', en: 'Move down' },
   'form.editor.newQuestionFlag': { fr: 'Nouvelle question', en: 'New question' },
+  'form.editor.foldCard': { fr: 'Replier', en: 'Collapse' },
+  'form.editor.requiredFlag': { fr: 'Obligatoire', en: 'Required' },
+  'form.editor.conditionFlag': { fr: 'Affichée sous condition', en: 'Shown on a condition' },
+  'form.editor.incompleteFlag': { fr: 'À compléter', en: 'Incomplete' },
+  'form.editor.notSavedFlag': { fr: 'Pas enregistrée', en: 'Not saved' },
 
   // Corps de carte : champs
   'form.editor.labelFieldSr': { fr: 'Intitulé', en: 'Label' },
@@ -496,16 +523,28 @@ export const STRINGS = {
   },
   'form.editor.allowCaptureOption': { fr: 'Proposer la prise de photo directement (mobile)', en: 'Offer to take a photo directly (mobile)' },
   'form.editor.attachmentsHint': {
-    fr: "⚠️ L'envoi de pièces jointes par un répondant échoue encore sur certaines instances Grist (limitation connue de Grist pour les fichiers envoyés de façon anonyme, pas un réglage de ce widget) : à tester sur votre instance avant de compter sur cette question.",
-    en: "⚠️ A respondent's attachment upload still fails on some Grist instances (a known Grist limitation for anonymously-sent files, not a setting of this widget): test it on your instance before relying on this question.",
+    fr: '⚠️ Sur certaines instances Grist, l\'envoi de pièces jointes par un répondant échoue encore : testez-le sur la vôtre avant de compter sur cette question.',
+    en: '⚠️ On some Grist instances, a respondent\'s attachment upload still fails: test it on yours before relying on this question.',
+  },
+  'form.editor.attachmentsHintMore': {
+    fr: 'C\'est une limitation connue de Grist pour les fichiers envoyés de façon anonyme, pas un réglage de ce widget.',
+    en: 'This is a known Grist limitation for anonymously-sent files, not a setting of this widget.',
   },
   'form.editor.signatureHint': {
-    fr: "La signature est envoyée comme une image, dans une colonne « Pièces jointes » (même limitation d'envoi anonyme que ci-dessus sur certaines instances Grist, à tester avant de compter sur cette question).",
-    en: 'The signature is sent as an image, in an "Attachments" column (same anonymous-upload limitation as above on some Grist instances, test it before relying on this question).',
+    fr: 'La signature est envoyée comme une image, dans une colonne « Pièces jointes » : testez l\'envoi sur votre instance Grist avant de compter sur cette question.',
+    en: 'The signature is sent as an image, in an "Attachments" column: test sending on your Grist instance before relying on this question.',
+  },
+  'form.editor.signatureHintMore': {
+    fr: 'Sur certaines instances, Grist refuse encore les fichiers envoyés de façon anonyme. C\'est une limitation connue de Grist, pas un réglage de ce widget.',
+    en: 'On some instances, Grist still refuses anonymously-sent files. This is a known Grist limitation, not a setting of this widget.',
   },
   'form.editor.mapHint': {
-    fr: 'Le point posé sur la carte est enregistré comme texte "latitude,longitude" dans une colonne Texte. Carte OpenStreetMap (bibliothèque Leaflet, chargée depuis un CDN) : seule question de ce widget à charger un script externe, grisée par défaut sur cette version (voir le README) — en son absence, le répondant saisit directement les coordonnées.',
-    en: 'The point placed on the map is saved as "latitude,longitude" text in a Text column. OpenStreetMap map (Leaflet library, loaded from a CDN): the only question in this widget that loads an external script, greyed out by default on this version (see the README) — without it, the respondent types the coordinates directly.',
+    fr: 'Le point posé sur la carte est enregistré comme texte « latitude,longitude » dans une colonne Texte. Sans la carte, le répondant tape les coordonnées.',
+    en: 'The point placed on the map is saved as "latitude,longitude" text in a Text column. Without the map, the respondent types the coordinates.',
+  },
+  'form.editor.mapHintMore': {
+    fr: 'Carte OpenStreetMap, affichée par la bibliothèque Leaflet chargée depuis un CDN : la seule question de ce widget à charger un script externe, grisée par défaut sur cette version (voir le README).',
+    en: 'OpenStreetMap map, shown by the Leaflet library loaded from a CDN: the only question in this widget that loads an external script, greyed out by default on this version (see the README).',
   },
   'form.editor.reservedButton': { fr: 'Réserver à certaines personnes', en: 'Reserve to specific people' },
   'form.editor.reservedLabel': { fr: 'Adresses autorisées (une par ligne)', en: 'Allowed addresses (one per line)' },
@@ -545,12 +584,16 @@ export const STRINGS = {
   'form.editor.pickDestColumn': { fr: 'Choisissez la colonne où enregistrer la réponse.', en: 'Choose the column to save the answer in.' },
   'form.editor.destColumnTypeChangedTitle': { fr: 'Colonne de destination changée', en: 'Destination column changed' },
   'form.editor.destColumnTypeChangedMsg': {
-    fr: 'La colonne « {oldCol} » (type {oldType}) ne correspond plus au type de cette question. Les prochaines réponses iront dans une nouvelle colonne, « {newCol} ». Les réponses déjà reçues restent intactes dans « {oldCol} ».',
-    en: 'The column "{oldCol}" (type {oldType}) no longer matches this question\'s type. Future answers will go into a new column, "{newCol}". Answers already received stay untouched in "{oldCol}".',
+    fr: 'La colonne « {oldCol} » ({oldType}) ne convient plus à ce type de question. Les prochaines réponses iront dans une nouvelle colonne, « {newCol} ». Celles déjà reçues restent intactes dans « {oldCol} ».',
+    en: 'The column "{oldCol}" ({oldType}) no longer suits this question type. Future answers will go into a new column, "{newCol}". Those already received stay untouched in "{oldCol}".',
   },
 
   // Personnalisation d'un champ natif (fusion visuelle, jalon J2) / réinitialisation
   'form.editor.nativeFieldTag': { fr: 'Champ natif', en: 'Native field' },
+  'form.editor.nativeFieldHint': {
+    fr: 'Ce champ vient du formulaire de Grist. « Personnaliser ce champ » permet de le régler comme une question.',
+    en: 'This field comes from the Grist form. "Customize this field" lets you configure it like a question.',
+  },
   'form.editor.customizeNativeFieldBtn': { fr: 'Personnaliser ce champ', en: 'Customize this field' },
   'form.editor.skipRefNotFound': { fr: 'Référence (introuvable)', en: 'Reference (not found)' },
   'form.editor.skipRefTableNotFound': { fr: 'Référence (table introuvable)', en: 'Reference (table not found)' },
@@ -574,28 +617,37 @@ export const STRINGS = {
     fr: 'Ouvrez ce formulaire, cliquez sur <strong>Publier</strong> puis <strong>Copier le lien</strong>, et collez-le ci-dessous.',
     en: 'Open this form, click <strong>Publish</strong> then <strong>Copy link</strong>, and paste it below.',
   },
-  'form.editor.formulairesTableTitle': { fr: 'Table « FormPlus_Forms »', en: '"FormPlus_Forms" table' },
+  'form.editor.formulairesTableTitle': {
+    fr: 'Créer la table des formulaires ?',
+    en: 'Create the forms table?',
+  },
   'form.editor.formulairesTableMsg': {
-    fr: "FormPlus enregistre la définition de chaque formulaire (questions, apparence…) dans une table de ce document, « FormPlus_Forms », une ligne par formulaire. Elle n'existe pas encore : la créer ?",
-    en: 'FormPlus saves each form\'s definition (questions, appearance…) in a table of this document, "FormPlus_Forms", one row per form. It does not exist yet: create it?',
+    fr: 'Form+ enregistre la définition de chaque formulaire (questions, apparence…) dans une table de ce document, « FormPlus_Forms », une ligne par formulaire. Elle n\'existe pas encore.',
+    en: 'Form+ saves each form\'s definition (questions, appearance…) in a table of this document, "FormPlus_Forms", one row per form. It does not exist yet.',
   },
   'form.editor.formulairesTableConfirm': { fr: 'Créer la table', en: 'Create the table' },
   'form.editor.formulairesTableDeclined': { fr: 'Table « FormPlus_Forms » refusée : rien n\'a été enregistré.', en: '"FormPlus_Forms" table declined: nothing was saved.' },
   // Consigne GFS 012, point 7 : un document touché par une version de FormPlus d'avant la
   // consigne 008 peut encore porter le portillon publié que celle-ci a retiré du code (n'importe
   // quel visiteur d'un lien sur cette page pouvait y ajouter une ligne quelconque).
-  'form.editor.staleGateTitle': { fr: 'Ancienne porte restée ouverte', en: 'Old door left open' },
+  'form.editor.staleGateTitle': {
+    fr: 'Fermer une ancienne porte restée ouverte ?',
+    en: 'Close an old door left open?',
+  },
   'form.editor.staleGateMsg': {
-    fr: "Ce document garde une ancienne section publiée pour « {table} », posée par une version plus ancienne de FormPlus : n'importe qui avec un lien sur sa page peut encore y ajouter une ligne quelconque. Elle ne sert plus à rien (depuis, FormPlus donne autrement sa définition à un répondant). La fermer maintenant (le reste du document n'est pas touché) ?",
-    en: 'This document still has an old published section for "{table}", left by an older version of FormPlus: anyone with a link on its page can still add an arbitrary row to it. It no longer serves any purpose (FormPlus now gives its definition to a respondent a different way). Close it now (nothing else in the document is touched)?',
+    fr: 'Une ancienne version de Form+ a laissé « {table} » ouverte : toute personne qui a un lien sur sa page peut encore y ajouter une ligne. Cela ne sert plus à rien, et la fermer ne change rien d\'autre.',
+    en: 'An older version of Form+ left "{table}" open: anyone with a link on its page can still add a row to it. This no longer serves any purpose, and closing it changes nothing else.',
   },
   'form.editor.staleGateConfirm': { fr: 'Fermer cette porte', en: 'Close this door' },
   // Consigne GFS 012, point 6 : même fenêtre d'accord que pour FormPlus_Forms, cette table
   // ne doit pas non plus naître sans que la personne le sache.
-  'form.editor.repondantsTableTitle': { fr: 'Table « FormPlus_Respondents »', en: '"FormPlus_Respondents" table' },
+  'form.editor.repondantsTableTitle': {
+    fr: 'Créer la table des répondants ?',
+    en: 'Create the respondents table?',
+  },
   'form.editor.repondantsTableMsg': {
-    fr: "Le mode interne a besoin d'une table technique partagée, « FormPlus_Respondents », pour retrouver l'adresse de qui répond (jamais pour le lien public). Elle n'existe pas encore : la créer ?",
-    en: 'Internal mode needs a shared technical table, "FormPlus_Respondents", to find out who is answering (never for the public link). It does not exist yet: create it?',
+    fr: 'Le mode interne a besoin d\'une table technique partagée, « FormPlus_Respondents », pour retrouver l\'adresse de qui répond (jamais pour le lien public). Elle n\'existe pas encore.',
+    en: 'Internal mode needs a shared technical table, "FormPlus_Respondents", to find out who is answering (never for the public link). It does not exist yet.',
   },
   'form.editor.repondantsTableConfirm': { fr: 'Créer la table', en: 'Create the table' },
   'form.editor.repondantsTableDeclined': { fr: 'Table « FormPlus_Respondents » refusée : mode interne non activé.', en: '"FormPlus_Respondents" table declined: internal mode not enabled.' },
@@ -745,8 +797,12 @@ export const STRINGS = {
   },
   'form.prefill.heading': { fr: 'Lien prérempli', en: 'Prefilled link' },
   'form.prefill.desc': {
-    fr: 'Préparez une adresse dont certaines réponses sont déjà remplies (une invitation par personne, le suivi d’une campagne…). Seules les questions marquées « Peut être prérempli par le lien » apparaissent ici ; les valeurs sont écrites dans l’adresse, jamais enregistrées dans le formulaire.',
-    en: 'Prepare an address with some answers already filled in (one invitation per person, tracking a campaign…). Only questions marked “Can be prefilled from the link” appear here; the values are written in the address, never saved in the form.',
+    fr: 'Préparez une adresse dont certaines réponses sont déjà remplies : une invitation par personne, le suivi d’une campagne…',
+    en: 'Prepare an address with some answers already filled in: one invitation per person, tracking a campaign…',
+  },
+  'form.prefill.descMore': {
+    fr: 'Seules les questions marquées « Peut être prérempli par le lien » apparaissent ici. Les valeurs sont écrites dans l’adresse, jamais enregistrées dans le formulaire.',
+    en: 'Only questions marked “Can be prefilled from the link” appear here. The values are written in the address, never saved in the form.',
   },
   'form.prefill.empty': {
     fr: 'Aucune question n’accepte encore une valeur depuis le lien. Dans l’onglet Questions, ouvrez une question et cochez « Peut être prérempli par le lien ».',
@@ -765,8 +821,12 @@ export const STRINGS = {
   'form.prefill.openBtn': { fr: 'Ouvrir', en: 'Open' },
   'form.prefill.loadFailed': { fr: 'Les options de « {label} » n’ont pas pu être lues : saisissez le libellé exact.', en: 'The options for “{label}” could not be read: type the exact label.' },
   'form.prefill.syntax': {
-    fr: 'À la main, ou depuis une formule Grist : ajoutez &nom=valeur à la fin de l’adresse. Encodez les espaces et les caractères spéciaux (%20, %26…) ; dates au format AAAA-MM-JJ ; pour une liste de choix, répétez le nom (&choix=a&choix=b). Une valeur qui ne correspond à rien est ignorée.',
-    en: 'By hand, or from a Grist formula: add &name=value at the end of the address. Encode spaces and special characters (%20, %26…); dates as YYYY-MM-DD; for a list of choices, repeat the name (&choice=a&choice=b). A value that matches nothing is ignored.',
+    fr: 'À la main, ou depuis une formule Grist : ajoutez &nom=valeur à la fin de l’adresse.',
+    en: 'By hand, or from a Grist formula: add &name=value at the end of the address.',
+  },
+  'form.prefill.syntaxMore': {
+    fr: 'Encodez les espaces et les caractères spéciaux (%20, %26…) ; dates au format AAAA-MM-JJ ; pour une liste de choix, répétez le nom (&choix=a&choix=b). Une valeur qui ne correspond à rien est ignorée.',
+    en: 'Encode spaces and special characters (%20, %26…); dates as YYYY-MM-DD; for a list of choices, repeat the name (&choice=a&choice=b). A value that matches nothing is ignored.',
   },
 };
 

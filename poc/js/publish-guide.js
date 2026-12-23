@@ -43,6 +43,7 @@ import './strings.js'; // enregistre form.* avant tout usage de I18n.t() au char
 import { parseFormLink } from './links.js';
 import { fetchMeta, tableIdOfRef, gristPageUrl, nameFormPage, isSectionPublished, publishFormSection, completeSectionPublication, findPublishedSiblingForm, fetchNativeForm } from './grist-meta.js';
 import { diag } from './diag.js';
+import { busy } from './ui.js';
 
 export const PENDING_KEY = 'formplus_pending_guide';
 export const POLL_MS = 2500;
@@ -195,8 +196,8 @@ export function renderGuide() {
   // marcherait pas. On donne alors l'adresse à copier (le presse-papiers, lui, s'écrit), à coller
   // dans un onglet ordinaire - cet onglet-ci, avec le guide, reste ouvert.
   const pageButton = (primary) => (!G.pageUrl ? `<p class="muted guide-noLink">${t('form.guide.s2.noLink')}</p>`
-    : G.hosted ? `<button type="button"${primary ? ' class="primary"' : ''} id="guide-copy" data-guide="copy">${t('form.guide.s2.copy')}</button>`
-    : `<a class="guide-open" id="guide-open" data-guide="open" href="${esc(G.pageUrl)}" target="_blank" rel="noopener">${t('form.guide.s2.open')} ↗</a>`);
+    : G.hosted ? `<button type="button" class="gf-btn gf-btn-lg${primary ? ' gf-btn-primary' : ''}" id="guide-copy" data-guide="copy">${t('form.guide.s2.copy')}</button>`
+    : `<a class="gf-btn gf-btn-lg${primary ? ' gf-btn-primary' : ''}" id="guide-open" data-guide="open" href="${esc(G.pageUrl)}" target="_blank" rel="noopener">${t('form.guide.s2.open')} ↗</a>`);
   const open = pageButton(true);
   const side = `<div class="guide-pic guide-side" aria-hidden="true"><span class="sk"></span><span class="sk"></span><span class="sk short"></span><span class="you-row"><span class="you">${page}</span><em>${t('form.guide.s2.here')}</em></span></div>`;
   // Un formulaire construit avant sa publication peut avoir des questions qui écrivent dans d'autres tables ou
@@ -222,7 +223,7 @@ export function renderGuide() {
   const publishBody = G.refused
     ? `<div class="guide-body">
       <p>${t('form.guide.manual.text', { page })}</p>
-      <div class="guide-row">${open}</div>
+      <div class="guide-row guide-main">${open}</div>
       ${side}
       <div class="guide-pic guide-bar" aria-hidden="true"><span>${t('form.guide.btn.preview')}</span><span class="hl">${t('form.guide.btn.publish')}</span></div>
       ${access}
@@ -232,24 +233,24 @@ export function renderGuide() {
       <p>${t('form.guide.s1.text', { table })}</p>
       ${access}
       ${sameLinkBox}
-      <div class="guide-row"><button type="button" class="primary" id="guide-publish" data-guide="publish"${G.publishing ? ' disabled' : ''}>${G.publishing ? t('form.guide.s1.working') : t('form.guide.s1.btn')}</button></div>
+      <div class="guide-row guide-main"><button type="button" class="gf-btn gf-btn-lg gf-btn-primary" id="guide-publish" data-guide="publish">${G.publishing ? t('form.guide.s1.working') : t('form.guide.s1.btn')}</button></div>
       ${G.declined ? `<p class="guide-declined" id="guide-declined" role="status">${t('form.guide.s1.declined')}</p>` : ''}
     </div>`;
   const s1 = current !== 1 ? '' : publishBody;
 
   const s2 = current !== 2 ? '' : `<div class="guide-body">
       <p>${t('form.guide.s2.text', { page })}</p>
-      <div class="guide-row">${open}<button type="button" class="qf-link" data-guide="opened">${t('form.guide.s2.copiedBtn')}</button></div>
+      <div class="guide-row guide-main">${open}<button type="button" class="gf-btn gf-btn-lg" data-guide="opened">${t('form.guide.s2.copiedBtn')}</button></div>
       ${side}
       <div class="guide-pic guide-bar" aria-hidden="true"><span class="hl">${t('form.guide.btn.share')}</span><i>›</i><span class="hl">${t('form.guide.btn.copyLink')}</span></div>
     </div>`;
 
   const s3 = current !== 3 ? '' : `<div class="guide-body">
       <p>${t('form.guide.s3.text')}</p>
-      <div class="guide-paste">
+      <div class="guide-paste guide-main">
         <input id="guide-link" type="url" autocomplete="off" spellcheck="false" placeholder="${esc(t('form.guide.s3.placeholder'))}" aria-label="${esc(t('form.guide.s3.aria'))}" value="${esc(G.prefill || '')}">
-        <button type="button" id="guide-clip" data-guide="clip">${t('form.link.pasteBtn')}</button>
-        <button type="button" id="guide-go" class="primary" data-guide="go">${t('form.guide.s3.goBtn')}</button>
+        <button type="button" class="gf-btn gf-btn-lg" id="guide-clip" data-guide="clip">${t('form.link.pasteBtn')}</button>
+        <button type="button" id="guide-go" class="gf-btn gf-btn-lg gf-btn-primary" data-guide="go">${t('form.guide.s3.goBtn')}</button>
       </div>
       <p class="muted">${t('form.guide.s3.hint')}</p>
       <div class="guide-row guide-reopen"><span class="muted">${t('form.guide.s3.reopen')}</span> ${pageButton(false)}</div>
@@ -264,9 +265,9 @@ export function renderGuide() {
   // en haut) et rouvre ce guide d'un clic. Pas en mode rattachement, où « Retour au formulaire » suffit.
   const later = G.attach ? '' : `<div class="guide-later">
       <p>${t('form.guide.build.text')}</p>
-      <button type="button" id="guide-build" data-guide="build"${G.busy ? ' disabled' : ''}>${t('form.guide.build.btn')}</button>
+      <button type="button" class="gf-btn gf-btn-lg" id="guide-build" data-guide="build">${t('form.guide.build.btn')}</button>
     </div>`;
-  root.innerHTML = `<button type="button" class="qf-link start-back" data-guide="cancel">${t(G.attach ? 'form.guide.attach.back' : 'form.guide.cancel')}</button>
+  root.innerHTML = `<button type="button" class="gf-btn gf-btn-sm gf-btn-quiet start-back" data-guide="cancel">${t(G.attach ? 'form.guide.attach.back' : 'form.guide.cancel')}</button>
     <div class="guide-head"><h2>${t('form.guide.title')}</h2><span class="muted">${t('form.guide.stepOf', { n: current })}</span></div>
     <p class="muted">${t('form.guide.intro', { table })}</p>
     <div class="guide-progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
@@ -277,6 +278,8 @@ export function renderGuide() {
     </ol>
     ${later}
     <p id="guide-msg" class="muted" role="status" aria-live="polite"></p>`;
+  if (G.publishing && $('guide-publish')) busy($('guide-publish'), t('form.guide.s1.working'));
+  if (G.busy && $('guide-build')) busy($('guide-build'), t('form.busy'));
 }
 
 // Le refus de la PERSONNE (« Refuser » ou Échap dans la fenêtre d'accord de GFS) n'est pas une erreur : GFS
@@ -377,10 +380,10 @@ export async function buildNow() {
   if (!G || G.attach || G.busy) return;
   G.busy = true;
   const btn = $('guide-build');
-  if (btn) btn.disabled = true;
+  if (btn) busy(btn, I18n.t('form.busy'));
   const args = { sourceVsId: G.sectionId, published: G.published, msgEl: $('guide-msg') };
   // Pas de renderGuide() ensuite : il effacerait le message d'erreur que la préparation vient d'écrire.
-  try { await hooks.onBuild(args); } finally { if (G) G.busy = false; const b = $('guide-build'); if (b) b.disabled = false; }
+  try { await hooks.onBuild(args); } finally { if (G) G.busy = false; const b = $('guide-build'); if (b) busy(b, ''); }
 }
 
 function wire() {
