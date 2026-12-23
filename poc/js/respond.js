@@ -7,6 +7,7 @@ import { parseFormLink, migrateLegacy, normalizeCondition } from './links.js';
 import { applyBranding } from './theme.js';
 import { probeCanEdit, probeRespondentIdentity, definitionFieldColId, fetchNativeForm } from './grist-meta.js';
 import { diag, fragmentFormLink } from './diag.js';
+import { httpError, plainError } from './errors.js';
 import { state } from './state.js';
 import { imageBlockHtml, safeImageDataUrl } from './image-block.js';
 import { readPrefillParams, nativePrefill, questionPrefill, matchOption, PREFILLABLE_KINDS } from './prefill.js';
@@ -522,11 +523,13 @@ export function wirePages(card, pages, extraQuestions) {
     submitBtn.classList.toggle('hidden', hasNext);
     indicator.textContent = I18n.t('form.respond.pageIndicator', { rank: eligibleRank(current), count: eligibleCount() });
   };
-  const show = (idx) => {
+  // `scroll` : seulement quand la personne change de page. À l'ouverture (show(0), tout en bas de cette fonction), faire défiler faisait arriver
+  // le visiteur d'un lien public 187 px SOUS le titre du formulaire (mesuré le 23 déc 2026, audit d'interface) : il arrive en haut, sur le titre.
+  const show = (idx, { scroll = true } = {}) => {
     current = idx;
     pages.forEach((_, i) => { const el = pageEl(i); if (el) el.hidden = i !== idx; });
     updateNav();
-    pageEl(idx)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (scroll) pageEl(idx)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   // Une page sautée (condition fausse) masque aussi chacune de ses questions via la même classe
@@ -560,7 +563,7 @@ export function wirePages(card, pages, extraQuestions) {
     if (i !== -1) show(i);
   });
 
-  show(0);
+  show(0, { scroll: false });
 }
 
 // Chargement à la demande du script et de la feuille de style Leaflet depuis le CDN (voir
@@ -738,7 +741,8 @@ export async function renderFill({ fragmentLink = fragmentFormLink, prefillParam
   try {
     form = await fetchNativeForm(link.vsId, link);
   } catch (e) {
-    card.innerHTML = `<h1>${I18n.t('form.respond.formUnavailable')}</h1><p class="muted">${esc(e.message)}</p>`;
+    diag({ event: 'form-unavailable', message: e.message });
+    card.innerHTML = `<h1>${I18n.t('form.respond.formUnavailable')}</h1><p class="muted">${esc(plainError(e))}</p>`;
     return;
   }
 
@@ -1193,7 +1197,7 @@ export async function onSubmit(ev, form, link, extraQuestions) {
         if (!r.ok) {
           let serverMessage = null;
           try { serverMessage = (await r.json()).error; } catch (e2) { /* ignore */ }
-          throw new Error(serverMessage || `HTTP ${r.status}`);
+          throw serverMessage ? new Error(serverMessage) : httpError(r.status);
         }
         const ids = await r.json();
         if (ids.length !== up.files.length) throw new Error(`${ids.length}/${up.files.length} fichier(s) accepté(s)`);
@@ -1210,7 +1214,7 @@ export async function onSubmit(ev, form, link, extraQuestions) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ records: [{ fields: fieldsByTable[form.formTableId] }] }),
     });
-    if (!r.ok) throw new Error(`HTTP ${r.status} ${await r.text()}`);
+    if (!r.ok) throw httpError(r.status, await r.text());
     const j = await r.json();
 
     // Chaque autre table, via l'API plugin (même clé, droit ouvert par ensureTableGate à la
@@ -1262,7 +1266,8 @@ export async function onSubmit(ev, form, link, extraQuestions) {
       }, 1000);
     }
   } catch (e) {
-    btn.disabled = false; status.textContent = I18n.t('form.editor.genericError', { message: e.message }); status.classList.add('err'); status.style.color = 'var(--error)';
+    diag({ event: 'submit-failed', message: e.message });
+    btn.disabled = false; status.textContent = I18n.t('form.editor.genericError', { message: plainError(e) }); status.classList.add('err'); status.style.color = 'var(--error)';
   }
 }
 

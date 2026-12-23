@@ -92,6 +92,10 @@ async function confirmLeaveIfPending() {
   });
 }
 
+// Audit du 23 déc 2026 : « Configuration », dans « Voir le formulaire », effaçait une réponse commencée sans rien demander (la réponse n'est écrite qu'à l'envoi).
+// Même question que pour tout autre départ (« Quitter ce formulaire ? ») : rester garde le formulaire et la réponse telle quelle.
+$('edit').addEventListener('click', async () => { if (await confirmLeaveIfPending()) showConfig(); });
+
 // Consigne GFS 046 : le bouton « Recharger la page » (reload.js) pose la même question de départ que tout départ avant de recharger ailleurs que par GFS (qui, lui, passe par onClose).
 setReloadGuard(confirmLeaveIfPending);
 
@@ -231,7 +235,10 @@ $('themeToggle').addEventListener('click', () => {
         }
         if (!(await confirmLeaveIfPending())) return false;
         if (!fichier) {
-          if (state.formRowId == null) return true; // déjà sur l'écran de départ
+          // Déjà sur l'écran de départ, sur ses choix : rien à refaire. Mais avec un panneau ouvert dessus (le modèle d'un « Depuis un modèle », le champ de collage, « Partir de
+          // zéro »…), « Nouveau > Formulaire » ne faisait RIEN de visible (audit du 23 déc 2026) : il ramène aux choix de départ, comme pour un formulaire ouvert.
+          const startPanelOpen = !$('step1').classList.contains('hidden') && !!state.startView && state.startView !== 'choices';
+          if (state.formRowId == null && !startPanelOpen) return true;
           resetToNewForm();
           state.stayOnConfig = true;
           await showConfig();

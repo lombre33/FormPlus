@@ -11,6 +11,11 @@ export function parseFormLink(u) {
   const base = org ? `${host}/o/${org}` : host;
   return { host, org: org || null, key, vsId: Number(vsId), base, api: `${base}/api/s/${key}` };
 }
+// Combien d'adresses (http:// ou https://) contient un texte collé. Un champ « lien du formulaire » n'en accepte qu'une : parseFormLink ne lit que la première, donc deux liens
+// collés l'un à l'autre (un collage ajouté à l'ancien lien, audit du 23 déc 2026) passaient pour valides, le second ignoré sans un mot.
+export function countLinks(text) {
+  return ((text || '').match(/https?:\/\//gi) || []).length;
+}
 // Adresse donnée au répondant ("adresse à diffuser", Paramètres, QR code) : la page STATIQUE du
 // widget lui-même, avec le lien du formulaire natif dans le fragment #form= — déjà le secours
 // documenté sur l'écran standalone (voir fragmentFormLink, diag.js, et son usage dans main.js),

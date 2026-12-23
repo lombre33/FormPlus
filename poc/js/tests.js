@@ -1,5 +1,6 @@
 import { $, show } from './dom.js';
-import { parseFormLink, buildPublicUrl, parseCustomView, migrateLegacy, normalizeCondition, decideStartScreen, pageUrlFromReferrer, pageUrlFromBaseUrl } from './links.js';
+import { parseFormLink, buildPublicUrl, parseCustomView, migrateLegacy, normalizeCondition, decideStartScreen, pageUrlFromReferrer, pageUrlFromBaseUrl, countLinks } from './links.js';
+import { httpError, plainError } from './errors.js';
 import { hexToRgb, softenColor, contrastText, applyBranding } from './theme.js';
 import { I18n, KIT_STRINGS } from '../../kit/js/i18n.js';
 import { Dialogs } from '../../kit/js/dialogs.js';
@@ -12,7 +13,7 @@ import { applyExtraPrefill, singleValueOf, isAnswered, renderExtraQuestion, rend
 import {
   questionSummary, conditionSourceCandidates, renderCardBody, saveQuestionFromCard,
   customizeNativeField, resetQuestions, createEmptyForm, populateFormPicker, generate, saveConfig,
-  renderQuestionList, showEditorTab, showConfig, loadResponsesSummary, setScratchMode, showStartView,
+  renderQuestionList, showEditorTab, showConfig, loadResponsesSummary, setScratchMode, showStartView, mountCombo,
   refreshLinkBanner, showModelPanel, showStartNotice, fillAppearanceFields, setNativeAcceptFromUrl, restoreModelDraft, renderModelDraftNotice,
 } from './config-editor.js';
 import {
@@ -28,7 +29,7 @@ import {
   getAttachmentColumns, parseAttachmentList, fetchAttachmentFileNames, downloadAttachmentAsDataUrl,
   closeManagedFormPublicLink, duplicateManagedForm,
   gristPageUrl, nameFormPage, DEFAULT_NEW_PAGE_NAME, publishFormSection, fetchNativeForm, duplicateFormSection, findPublishedSiblingForm,
-  updateNames, namesPort, refreshNames, writeByNames, loadDefinitionByRowId,
+  updateNames, namesPort, refreshNames, writeByNames, loadDefinitionByRowId, newestRowIndex,
 } from './grist-meta.js';
 import {
   chooseNames, renamePlan, formsTable, formsColumn, respondentsTable, resetNames, looksLikeMissingName,
@@ -2721,7 +2722,8 @@ export async function runTests() {
     assertEqual('lien d’un autre formulaire : refus clair', $('guide-msg').innerHTML, `<span class="err">${I18n.t('form.editor.attach.wrongPage')}</span>`);
     // 4. Une clé que Grist n'accepte pas est refusée avant d'être enregistrée.
     await submitGuideLink('https://grist.example.com/o/team/forms/BADKEY/50');
-    assert('clé refusée par Grist : message, rien d’enregistré', $('guide-msg').textContent.includes('404') && !state.options.formLink);
+    // Audit du 23 déc 2026 : la phrase dit « introuvable » en mots, plus « HTTP 404 » brut.
+    assert('clé refusée par Grist : message en mots, rien d’enregistré', $('guide-msg').textContent.includes(I18n.t('form.err.notFound')) && !/HTTP/.test($('guide-msg').textContent) && !state.options.formLink);
     // 5. Le bon lien, copié depuis la section d'ORIGINE (50) : la clé est celle de la page.
     const avantLien = d.calls.length;
     await submitGuideLink('https://grist.example.com/o/team/forms/GOODKEY/50');
@@ -3509,6 +3511,142 @@ export async function runTests() {
     assertEqual('aucune fenêtre de consentement n’est même arrivée à s’afficher', document.querySelector('#pp-dialog-modal')?.style.display, 'none');
   });
 
+  // ───────────────────────── Les huit défauts de l'audit d'interface du 23 déc 2026 (essai réel : tests/grist-env/e2e-audit-defects.js) ─────────────────────────
+  await group('countLinks / generate() : deux liens collés l’un à l’autre sont refusés avec un message, jamais acceptés en silence', async () => {
+    const A = 'https://grist.example.com/o/team/forms/KEYA/12', B = 'https://grist.example.com/o/team/forms/KEYB/13';
+    assertEqual('un lien : 1', countLinks(A), 1);
+    assertEqual('rien : 0', countLinks(''), 0);
+    assertEqual('deux liens collés bout à bout : 2', countLinks(A + B), 2);
+    assertEqual('deux liens séparés par une espace : 2', countLinks(`${A} ${B}`), 2);
+    state.options = {}; state.cfgQuestions = [];
+    const { grist, calls } = makeGristStub({ listTables: ['Reponses'] });
+    window.grist = grist;
+    for (const value of [A + B, `${A} ${B}`]) {
+      $('link').value = value;
+      $('cfg-msg').innerHTML = '';
+      await generate();
+      assertEqual(`« ${value.slice(-30)} » : refus avec le message « un seul lien »`, $('cfg-msg').innerHTML, `<span class="err">${I18n.t('form.editor.severalLinks')}</span>`);
+    }
+    assertEqual('aucune action Grist déclenchée', calls.length, 0);
+  });
+
+  await group('generate() : le lien de la COPIE que Form+ gère pour ce formulaire garde la copie et les questions (plus de réécriture silencieuse), et la personne en est prévenue', async () => {
+    const copyLink = 'https://grist.example.com/o/team/forms/SECRETKEY/40';
+    const questions = [{ id: 'a', kind: 'text', label: 'Nom' }, { id: 'b', kind: 'text', label: 'Avis' }];
+    state.options = { vsId: 40, sourceVsId: 12, questions, formLink: 'https://grist.example.com/o/team/forms/SECRETKEY/12', publicUrl: 'https://x', viewRef: 9 };
+    state.cfgQuestions = questions.map(q => ({ ...q }));
+    state.formRowId = null;
+    const { grist, calls } = makeGristStub({
+      listTables: ['Reponses'],
+      fetchTable: (t) => {
+        if (t === '_grist_Views_section') return { id: [12, 40], parentId: [7, 7], parentKey: ['form', 'form'], tableRef: [10, 10], shareOptions: ['{"publish":true,"form":true}', '{"publish":true,"form":true}'], options: ['{}', '{}'] };
+        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Forms'] };
+        if (t === '_grist_Tables_column') return { id: [], parentId: [], colId: [], type: [], visibleCol: [] };
+        if (t === FORMS_TABLE) return { id: [1], Definition: ['{"vsId":40}'] };
+        return {};
+      },
+    });
+    window.grist = grist;
+    Object.defineProperty(document, 'referrer', { value: 'https://grist.example.com/o/team/docs/abc/p/99', configurable: true });
+    $('link').value = copyLink;
+    await generate();
+    await tick();
+    assertEqual('aucune section créée (pas de copie de la copie)', calls.flatMap(a => a).some(a => a[0] === 'CreateViewSection'), false);
+    assertEqual('les deux questions sont gardées', state.cfgQuestions.map(q => q.id), ['a', 'b']);
+    assertEqual('le formulaire géré reste la copie 40, de source 12', [state.options.vsId, state.options.sourceVsId], [40, 12]);
+    assertEqual('le lien enregistré est celui qui vient d’être collé', state.options.formLink, copyLink);
+    const dlg = document.querySelector('#pp-dialog-modal');
+    assertEqual('une fenêtre dit que ce formulaire est déjà géré', dlg?.style.display === 'flex' && dlg.textContent.includes(I18n.t('form.editor.alreadyManagedTitle')), true);
+    [...dlg.querySelectorAll('.pp-modal-actions button')].find(b => !b.classList.contains('pp-modal-primary')).click();
+    await tick();
+  });
+
+  await group('generate() : le lien d’une copie que Form+ gère pour UN AUTRE formulaire est refusé, jamais dupliqué', async () => {
+    state.options = {}; state.cfgQuestions = [];
+    const { grist, calls } = makeGristStub({
+      listTables: ['Reponses'],
+      fetchTable: (t) => {
+        if (t === '_grist_Views_section') return { id: [12, 40], parentId: [7, 8], parentKey: ['form', 'form'], tableRef: [10, 10], shareOptions: ['{}', '{}'], options: ['{}', '{}'] };
+        if (t === '_grist_Tables') return { id: [10, 50], tableId: ['Reponses', 'FormPlus_Forms'] };
+        if (t === '_grist_Tables_column') return { id: [], parentId: [], colId: [], type: [], visibleCol: [] };
+        if (t === FORMS_TABLE) return { id: [1], Definition: ['{"vsId":40}'] };
+        return {};
+      },
+    });
+    window.grist = grist;
+    Object.defineProperty(document, 'referrer', { value: 'https://grist.example.com/o/team/docs/abc/p/99', configurable: true });
+    $('link').value = 'https://grist.example.com/o/team/forms/OTHERKEY/40';
+    $('cfg-msg').innerHTML = '';
+    await generate();
+    assertEqual('refus avec le message « déjà géré »', $('cfg-msg').innerHTML, `<span class="err">${I18n.t('form.editor.alreadyManagedOther')}</span>`);
+    assertEqual('aucune action Grist déclenchée', calls.length, 0);
+  });
+
+  await group('newestRowIndex : plusieurs lignes pour le même widget → la dernière écrite, jamais la première trouvée', async () => {
+    const table = { id: [1, 2, 3], WidgetSectionId: [7, 7, 8], ModifiedAt: [100, 200, 300] };
+    assertEqual('la plus récente (ModifiedAt) des lignes de la section 7', newestRowIndex(table, 7), 1);
+    assertEqual('même date : le plus grand identifiant', newestRowIndex({ id: [1, 2], WidgetSectionId: [7, 7], ModifiedAt: [5, 5] }, 7), 1);
+    assertEqual('une seule ligne : celle-là', newestRowIndex(table, 8), 2);
+    assertEqual('aucune ligne : -1', newestRowIndex(table, 9), -1);
+  });
+
+  await group('plainError : « Failed to fetch » et « HTTP 404 » ne sortent plus bruts', async () => {
+    assertEqual('réseau coupé (Chrome)', plainError(new TypeError('Failed to fetch')), I18n.t('form.err.network'));
+    assertEqual('réseau coupé (Firefox)', plainError(new TypeError('NetworkError when attempting to fetch resource.')), I18n.t('form.err.network'));
+    assertEqual('réseau coupé (Safari)', plainError(new TypeError('Load failed')), I18n.t('form.err.network'));
+    assertEqual('404 par son code', plainError(httpError(404)), I18n.t('form.err.notFound'));
+    assertEqual('404 par son texte (erreur sans code)', plainError(new Error('HTTP 404')), I18n.t('form.err.notFound'));
+    assertEqual('403', plainError(httpError(403, '{"error":"x"}')), I18n.t('form.err.denied'));
+    assertEqual('500', plainError(httpError(503)), I18n.t('form.err.server'));
+    assertEqual('autre code : la phrase donne le code', plainError(httpError(422)), I18n.t('form.err.other', { status: 422 }));
+    assertEqual('une autre erreur garde son texte', plainError(new Error('Table introuvable')), 'Table introuvable');
+    assertEqual('aucun mot technique dans les phrases', [plainError(httpError(404)), plainError(new TypeError('Failed to fetch'))].some(t => /HTTP|fetch/i.test(t)), false);
+  });
+
+  await group('wirePages : on n’arrive plus sous le titre (pas de défilement à l’ouverture), « Suivant » défile toujours', async () => {
+    const extraQuestions = [
+      { id: 'q1', kind: 'text', label: 'Nom' },
+      { id: 'brk', kind: 'page', label: 'Page 2', condition: null },
+      { id: 'q2', kind: 'text', label: 'Détail' },
+    ];
+    const pages = splitIntoPages(extraQuestions);
+    const card = mount(document.createElement('div'));
+    card.innerHTML = `<form id="f">
+      <div class="pv-page" data-page-index="0">${renderExtraQuestion(pages[0].items[0])}</div>
+      <div class="pv-page" data-page-index="1" hidden>${renderExtraQuestion(pages[1].items[0])}</div>
+      <p id="pv-page-indicator"></p>
+      <div class="pv-pager-nav"><button type="button" id="pv-prev" class="hidden">Précédent</button><button type="button" id="pv-next">Suivant</button></div>
+      <button type="submit" id="pv-submit-btn" class="hidden">Envoyer</button>
+    </form>`;
+    const scrolled = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function () { scrolled.push(this.dataset.pageIndex ?? this.id); };
+    try {
+      wirePages(card, pages, extraQuestions);
+      assertEqual('à l’ouverture : aucun défilement', scrolled, []);
+      $('pv-next').click();
+      assertEqual('« Suivant » défile vers la page 2', scrolled, ['1']);
+    } finally { Element.prototype.scrollIntoView = original; }
+  });
+
+  await group('mountCombo : Échap ferme la liste, un clic la rouvre', async () => {
+    const host = mount(document.createElement('div'));
+    const combo = mountCombo(host, 'Table');
+    combo.setOptions([{ value: 'A', label: 'Table A' }, { value: 'B', label: 'Table B' }], null);
+    const input = host.querySelector('.combo-input'), list = host.querySelector('.combo-list');
+    input.focus();
+    assertEqual('la liste s’ouvre au focus', list.classList.contains('hidden'), false);
+    const esc1 = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    input.dispatchEvent(esc1);
+    assertEqual('Échap la ferme', list.classList.contains('hidden'), true);
+    assertEqual('…en prenant l’événement (la fenêtre autour ne se ferme pas avec)', esc1.defaultPrevented, true);
+    const esc2 = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    input.dispatchEvent(esc2);
+    assertEqual('un second Échap, liste déjà fermée, passe à qui l’attend', esc2.defaultPrevented, false);
+    input.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    assertEqual('un clic dans le champ la rouvre', list.classList.contains('hidden'), false);
+  });
+
   await group('generate() : formulaire natif existant → duplication automatique, original jamais modifié', async () => {
     state.options = {};
     state.cfgQuestions = [];
@@ -3629,6 +3767,11 @@ export async function runTests() {
     await tick();
     assertEqual('même copie réutilisée au second collage', state.currentFormSection?.id, dupVsId);
     assertEqual('aucune nouvelle section créée', calls.slice(callsBefore).flatMap(a => a).some(a => a[0] === 'CreateViewSection'), false);
+    // Audit du 23 déc 2026 : ce second collage ne réécrit plus rien sans le dire.
+    const again = document.querySelector('#pp-dialog-modal');
+    assertEqual('…et la personne en est prévenue (fenêtre « déjà géré »)', again?.style.display === 'flex' && again.textContent.includes(I18n.t('form.editor.alreadyManagedTitle')), true);
+    [...again.querySelectorAll('.pp-modal-actions button')].find(b => !b.classList.contains('pp-modal-primary')).click();
+    await tick();
   });
 
   // Consigne GFS 013, point 4 : « un refus ne laisse rien à moitié fait ». Ici, le refus arrive

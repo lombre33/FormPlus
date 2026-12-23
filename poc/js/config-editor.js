@@ -7,8 +7,9 @@ import {
   KINDS, LAYOUT_KINDS, SINGLE_CHOICE_KINDS, NON_COMPARABLE_KINDS, FREE_ENTRY_KINDS,
   TABLE_SOURCED_KINDS, FIXED_LIST_KINDS, mapFeatureEnabled,
 } from './kinds.js';
-import { parseFormLink, buildPublicUrl, migrateLegacy, normalizeCondition } from './links.js';
+import { parseFormLink, buildPublicUrl, migrateLegacy, normalizeCondition, countLinks } from './links.js';
 import { diag } from './diag.js';
+import { plainError } from './errors.js';
 import {
   fetchMeta, getTableRef, tableIdOfRef, columnOptions,
   ensureTableGate, ensureChoiceField, ensureRefListField, ensureFreeColumn,
@@ -74,7 +75,9 @@ export async function saveConfig(publicUrl, widgetPage) {
   const saved = {
     // Formulaire construit avant d'en avoir collé le lien (currentLink.noLink, voir buildWithoutLink) :
     // aucun lien à garder, et surtout pas le texte d'un ancien collage resté dans le champ.
-    formLink: state.currentLink ? (state.currentLink.noLink ? null : $('link').value.trim()) : state.options?.formLink,
+    // Le lien gardé est celui que le formulaire a été préparé avec (currentLink.formLink), jamais ce que le champ de collage porte à cet instant :
+    // « Changer de formulaire source » vide ce champ (audit du 23 déc 2026) sans que cela doive effacer le lien du formulaire en cours.
+    formLink: state.currentLink ? (state.currentLink.noLink ? null : (state.currentLink.formLink ?? $('link').value.trim())) : state.options?.formLink,
     shareKey: state.currentLink?.key ?? state.options?.shareKey,
     vsId: state.currentLink?.vsId ?? state.options?.vsId,
     // Le formulaire natif réellement collé/choisi par le concepteur, avant duplication : sert à
@@ -157,8 +160,11 @@ async function withGenerating(fn) {
 export async function generate(opts) {
   const msg = (opts && opts.msgEl) || $('cfg-msg');
   return withGenerating(async () => {
+    // Un seul lien à la fois (audit du 23 déc 2026) : deux liens l'un derrière l'autre ne sont plus acceptés en silence, le second ignoré.
+    if (countLinks($('link').value) > 1) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.severalLinks')}</span>`; return; }
     const pastedLink = parseFormLink($('link').value);
     if (!pastedLink) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.linkNotRecognized')}</span>`; return; }
+    pastedLink.formLink = $('link').value.trim();
     await prepareForm({ sourceVsId: pastedLink.vsId, pastedLink, msg });
   });
 }
@@ -181,6 +187,18 @@ export async function buildWithoutLink({ sourceVsId, published, msgEl, seed }) {
 // instant, vide dans le document ni dans l'éditeur, et tout s'écrit d'un seul coup.
 async function prepareForm({ sourceVsId, pastedLink, msg, published = true, seed }) {
   msg.textContent = I18n.t('form.editor.searchingPage');
+  // Audit du 23 déc 2026 : coller le lien d'un formulaire que Form+ gère DÉJÀ réécrivait la configuration sans un mot. Deux cas, tous deux vus dans un vrai Grist :
+  //  - le lien de la copie que Form+ gère pour CE formulaire (la même clé ouvre la copie comme l'original) : Form+ en faisait une copie de la copie et repartait de zéro,
+  //    questions perdues. C'est le même formulaire : on garde sa copie et ses questions (sourceVsId redevient l'original), et on le dit (plus bas) ;
+  //  - le lien d'une copie que Form+ gère pour UN AUTRE formulaire : jamais dupliquée (deux formulaires gérés sur la même page, ce que la consigne GFS 013 interdit).
+  if (pastedLink) {
+    const own = state.options?.vsId;
+    if (own != null && sourceVsId === own) sourceVsId = state.options.sourceVsId ?? own;
+    else if ((await fetchManagedVsIds()).has(sourceVsId)) {
+      msg.innerHTML = `<span class="err">${I18n.t('form.editor.alreadyManagedOther')}</span>`;
+      return;
+    }
+  }
   let formPage = null, widgetPage = null, self = null, samePage = null, onFormPage = 0, ambiguous = false;
   try { ({ formPage, widgetPage, self, samePage, onFormPage, ambiguous } = await findViewRefForSection(sourceVsId)); }
   catch (e) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.metaReadError', { message: esc(e.message) })}</span>`; return; }
@@ -253,6 +271,10 @@ async function prepareForm({ sourceVsId, pastedLink, msg, published = true, seed
     msg.textContent = I18n.t('form.editor.duplicating');
     try { vsId = await duplicateFormSection(sourceVsId, pastedLink ? undefined : { publish: !!published }); }
     catch (e) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.duplicateError', { message: esc(e.message) })}</span>`; return; }
+    // Un changement de source REMPLACE la ligne que ce widget a ouverte, il n'en ajoute pas une seconde : sans cela, saveFormDefinition ne retrouvait aucune ligne
+    // pour cette nouvelle copie, en créait une deuxième avec le même WidgetSectionId, et un rechargement (ou un autre navigateur) rouvrait l'ANCIEN formulaire,
+    // la première ligne trouvée (mesuré le 23 déc 2026). « Nouveau » dans GFS repart d'une ligne vide (resetToNewForm) : il garde son propre chemin.
+    if (state.formRowId != null) state.formRowVsId = vsId;
   }
   const link = pastedLink
     ? { ...pastedLink, vsId, sourceVsId }
@@ -295,6 +317,11 @@ async function prepareForm({ sourceVsId, pastedLink, msg, published = true, seed
   renderQuestionList();
   showEditorTab('questions');
   refreshLinkBanner();
+  // Le lien collé est celui d'un formulaire que Form+ gère déjà ici : rien n'a été recréé, ni les questions ni les réglages ne bougent, seul le lien est remis. On le dit
+  // (sans attendre la personne : l'éditeur est déjà là).
+  if (pastedLink && isSameSource && !seed) {
+    Dialogs.notice({ title: I18n.t('form.editor.alreadyManagedTitle'), message: I18n.t('form.editor.alreadyManagedMsg') });
+  }
 }
 
 // ───────────────────────── Formulaire construit avant son lien : rappel, rattachement ─────────────────────────
@@ -371,6 +398,7 @@ window.addEventListener('focus', () => {
 // publique du formulaire doit répondre), puis on l'écrit comme generate() l'écrit après un collage :
 // lien, clé, adresse à diffuser. Rend vrai quand le lien est enregistré.
 export async function attachLink(raw, msg) {
+  if (countLinks(raw) > 1) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.severalLinks')}</span>`; return false; }
   const pasted = parseFormLink(raw);
   if (!pasted) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.linkNotRecognized')}</span>`; return false; }
   const vsId = state.options?.vsId;
@@ -386,8 +414,9 @@ export async function attachLink(raw, msg) {
   // a copié le lien : la même clé les ouvre toutes, et c'est la copie qui contient les questions.
   const link = { ...pasted, vsId, sourceVsId };
   try { await fetchNativeForm(vsId, link); }
-  catch (e) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.attach.keyRefused', { message: esc(e.message) })}</span>`; return false; }
+  catch (e) { diag({ event: 'attach-key-refused', message: e.message }); msg.innerHTML = `<span class="err">${I18n.t('form.editor.attach.keyRefused', { message: esc(plainError(e)) })}</span>`; return false; }
   $('link').value = `${pasted.base}/forms/${pasted.key}/${vsId}`;
+  link.formLink = $('link').value;
   state.currentLink = link;
   const publicUrl = buildPublicUrl(link);
   const persisted = await saveConfig(publicUrl, state.options.viewRef);
@@ -401,6 +430,13 @@ export async function attachLink(raw, msg) {
 
 $('generate').addEventListener('click', generate);
 $('link').addEventListener('keydown', (e) => { if (e.key === 'Enter') generate(); });
+// Coller dans ce champ REMPLACE son contenu : un lien n'a aucun sens collé au milieu ou au bout d'un autre (audit du 23 déc 2026, le collage s'ajoutait à l'ancien lien).
+$('link').addEventListener('paste', (e) => {
+  const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
+  if (!text.trim()) return;
+  e.preventDefault();
+  $('link').value = text.trim();
+});
 
 // ───────────────────────── Apparence et personnalisation ─────────────────────────
 // Rend vrai quand c'est écrit (ou qu'il n'y a rien à écrire), faux quand Grist refuse : editorAutosave réessaie alors (consigne GFS 043).
@@ -521,7 +557,7 @@ $('qrDownload').addEventListener('click', () => {
   a.download = 'formplus-qrcode.png';
   a.click();
 });
-$('edit').addEventListener('click', showConfig);
+// « Configuration » (barre d'outils de « Voir le formulaire ») : son geste vit dans main.js, qui pose d'abord la question de sortie quand une réponse est commencée.
 
 // ───────────────────────── Créer un formulaire natif vide depuis FormPlus ─────────────────────────
 // Automatise la seule partie sans risque : la table (créée si besoin) et une section Formulaire
@@ -1076,6 +1112,14 @@ export function mountCombo(host, placeholder) {
   input.addEventListener('focus', () => { renderOptions(''); listEl.classList.remove('hidden'); });
   input.addEventListener('input', () => { renderOptions(input.value); listEl.classList.remove('hidden'); });
   input.addEventListener('blur', () => setTimeout(() => listEl.classList.add('hidden'), 150));
+  // Échap ferme la liste (audit du 23 déc 2026 : elle restait ouverte), le focus reste dans le champ ; un clic dans le champ déjà actif la rouvre
+  // (le focus ne change pas, donc 'focus' ne se redéclenche pas). Seul le premier Échap est pris : s'il n'y a plus de liste ouverte, il passe à qui l'attend.
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || listEl.classList.contains('hidden')) return;
+    e.preventDefault(); e.stopPropagation();
+    listEl.classList.add('hidden');
+  });
+  input.addEventListener('click', () => { if (listEl.classList.contains('hidden')) { renderOptions(''); listEl.classList.remove('hidden'); } });
   listEl.addEventListener('mousedown', (e) => {
     const opt = e.target.closest('.combo-opt');
     if (!opt) return;
@@ -2116,6 +2160,10 @@ export function fillAppearanceFields(opts) {
 // trois cartes. « Changer de formulaire source » le fait réapparaître (rien n'est modifié tant
 // qu'un nouveau formulaire n'a pas été choisi via generate()/createEmptyForm()).
 $('change-source-btn').addEventListener('click', () => {
+  // Le champ du lien repart VIDE (audit du 23 déc 2026) : il gardait l'ancien lien, un collage s'y ajoutait au bout, et le formulaire restait celui d'avant sans un mot.
+  // Le lien en cours reste gardé par currentLink.formLink (saveConfig), il ne dépend pas de ce champ.
+  $('link').value = '';
+  $('cfg-msg').textContent = '';
   $('step1').classList.remove('hidden');
   showStartView('choices');
   $('editor').classList.add('hidden');
@@ -2149,7 +2197,7 @@ export async function showConfig() {
     // d'origine du concepteur et peut différer du vsId depuis l'ajout de la duplication.
     const parsed = linked ? parseFormLink(state.options.formLink) : null;
     const sourceVsId = state.options.sourceVsId ?? state.options.vsId;
-    state.currentLink = parsed ? { ...parsed, vsId: state.options.vsId, sourceVsId }
+    state.currentLink = parsed ? { ...parsed, vsId: state.options.vsId, sourceVsId, formLink: state.options.formLink }
       : (linked ? null : { key: null, api: null, base: null, vsId: state.options.vsId, sourceVsId, noLink: true });
     state.cfgQuestions = migrateLegacy(state.options);
     fillAppearanceFields(state.options);

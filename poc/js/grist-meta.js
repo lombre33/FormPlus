@@ -3,6 +3,7 @@ import { parseCustomView, myPageFromReferrer, pageUrlFromReferrer, pageUrlFromBa
 import { GfsLink } from '../../kit/js/gfs-link.js';
 import { NamesUpdate } from '../../kit/js/names-update/index.js';
 import { diag } from './diag.js';
+import { httpError } from './errors.js';
 import { I18n } from '../../kit/js/i18n.js';
 import { Dialogs } from '../../kit/js/dialogs.js';
 import './strings.js'; // enregistre form.* avant tout usage de I18n.t() au chargement de ce module (voir strings.js)
@@ -81,7 +82,7 @@ export async function fetchAttachmentFileNames(attIds) {
 export async function downloadAttachmentAsDataUrl(attId, imageOptions) {
   const { token, baseUrl } = await grist.docApi.getAccessToken({ readOnly: true });
   const res = await fetch(`${baseUrl}/attachments/${attId}/download?auth=${token}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw httpError(res.status);
   return blobToResizedDataUrl(await res.blob(), imageOptions);
 }
 export function fillSelect(sel, values, labels, selected) {
@@ -282,7 +283,7 @@ export async function fetchNativeForm(vsId, link) {
     url = `${baseUrl}/forms/${vsId}?auth=${encodeURIComponent(token)}`;
   }
   const r = await fetch(url);
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) throw httpError(r.status);
   return r.json();
 }
 
@@ -711,6 +712,20 @@ async function findMySection() {
   return null;
 }
 
+// L'index de la ligne la plus récente (ModifiedAt, puis le plus grand identifiant) parmi celles dont WidgetSectionId vaut `sectionId` ; -1 s'il n'y en a aucune.
+export function newestRowIndex(table, sectionId) {
+  const sections = table[formsColumn('widgetSectionId')] || [];
+  const stamps = table[formsColumn('modifiedAt')] || [];
+  let best = -1;
+  for (let i = 0; i < sections.length; i++) {
+    if (sections[i] !== sectionId) continue;
+    if (best < 0) { best = i; continue; }
+    const a = Number(stamps[i]) || 0, b = Number(stamps[best]) || 0;
+    if (a > b || (a === b && table.id[i] > table.id[best])) best = i;
+  }
+  return best;
+}
+
 // Résout la Définition de CETTE instance de widget au démarrage, sans jamais dépendre de
 // grist.onOptions()/getOptions() au-delà du simple signal « prêt » (opts n'est plus lu) :
 // repère sa propre section (ci-dessus), cherche sa ligne dans la table des formulaires
@@ -724,7 +739,9 @@ export async function resolveMyDefinition() {
   if (!self) return {};
   try {
     const table = await fetchMeta(formsTable());
-    const idx = (table[formsColumn('widgetSectionId')] || []).indexOf(self.id);
+    // Plusieurs lignes pour ce même widget (un changement de source en créait une seconde avant le 23 déc 2026, et les documents faits depuis en gardent la trace) :
+    // la dernière écrite, celle de la personne qui a changé de source en dernier, jamais la première trouvée (l'ancien formulaire).
+    const idx = newestRowIndex(table, self.id);
     if (idx >= 0) {
       let def = {}; try { def = JSON.parse(table.Definition[idx] || '{}') || {}; } catch (e) { /* ignore */ }
       // Mis en cache pour que le premier saveFormDefinition() ne réécrive jamais Nom ni ne

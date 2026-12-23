@@ -160,6 +160,20 @@ export const STRINGS = {
     fr: 'Lien non reconnu. Il doit contenir <code>/forms/&lt;clé&gt;/&lt;numéro&gt;</code>.',
     en: 'Link not recognized. It must contain <code>/forms/&lt;key&gt;/&lt;number&gt;</code>.',
   },
+  'form.editor.severalLinks': {
+    fr: 'Il y a plus d’un lien dans ce champ. Collez un seul lien de formulaire à la fois.',
+    en: 'There is more than one link in this field. Paste one form link at a time.',
+  },
+  // Audit du 23 déc 2026 : coller le lien d'un formulaire que Form+ gère déjà.
+  'form.editor.alreadyManagedTitle': { fr: 'Formulaire déjà géré par Form+', en: 'Form already managed by Form+' },
+  'form.editor.alreadyManagedMsg': {
+    fr: 'Ce lien est celui du formulaire que Form+ gère déjà ici. Rien n’a été recréé : vos questions et vos réglages sont conservés, seul le lien est mis à jour.',
+    en: 'This link is the form Form+ already manages here. Nothing was recreated: your questions and settings are kept, only the link is updated.',
+  },
+  'form.editor.alreadyManagedOther': {
+    fr: 'Ce formulaire est déjà géré par Form+ (c’est la copie d’un autre formulaire de ce document). Collez le lien du formulaire d’origine, pas celui de sa copie.',
+    en: 'This form is already managed by Form+ (it is the copy of another form in this document). Paste the link of the original form, not of its copy.',
+  },
   'form.editor.searchingPage': { fr: 'Recherche de la page du formulaire…', en: "Looking up the form's page…" },
   'form.editor.metaReadError': {
     fr: "Impossible de lire les métadonnées du document ({message}). Le widget a-t-il l'accès complet ?",
@@ -617,6 +631,12 @@ export const STRINGS = {
   'form.respond.prevBtn': { fr: 'Précédent', en: 'Previous' },
   'form.respond.nextBtn': { fr: 'Suivant', en: 'Next' },
   'form.respond.formUnavailable': { fr: 'Formulaire indisponible', en: 'Form unavailable' },
+  // Les erreurs d'un appel réseau, en mots (errors.js, audit du 23 déc 2026) : jamais « Failed to fetch » ni « HTTP 404 » bruts.
+  'form.err.network': { fr: 'Form+ n’arrive pas à joindre Grist. Vérifiez votre connexion, puis réessayez.', en: 'Form+ can’t reach Grist. Check your connection, then try again.' },
+  'form.err.notFound': { fr: 'Ce formulaire est introuvable : son lien a peut-être été retiré, ou il est mal copié.', en: 'This form can’t be found: its link may have been removed, or copied incorrectly.' },
+  'form.err.denied': { fr: 'Grist refuse l’accès : ce formulaire n’est plus ouvert au public.', en: 'Grist denies access: this form is no longer open to the public.' },
+  'form.err.server': { fr: 'Grist ne répond pas pour le moment. Réessayez dans un instant.', en: 'Grist isn’t responding right now. Try again in a moment.' },
+  'form.err.other': { fr: 'Grist a refusé cette demande (code {status}). Réessayez, ou recopiez le lien du formulaire.', en: 'Grist refused this request (code {status}). Try again, or copy the form link again.' },
   'form.respond.untitledForm': { fr: 'Formulaire sans titre', en: 'Untitled form' },
   'form.respond.linkUnreadable': { fr: 'Lien de formulaire illisible.', en: 'Unreadable form link.' },
   'form.respond.requiredFieldsNote': { fr: 'Les champs marqués * sont obligatoires.', en: 'Fields marked * are required.' },
