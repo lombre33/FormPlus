@@ -222,7 +222,7 @@ export function renderGuide() {
   const publishBody = G.refused
     ? `<div class="guide-body">
       <p>${t('form.guide.manual.text', { page })}</p>
-      <div class="guide-row">${open}</div>
+      <div class="guide-row guide-main">${open}</div>
       ${side}
       <div class="guide-pic guide-bar" aria-hidden="true"><span>${t('form.guide.btn.preview')}</span><span class="hl">${t('form.guide.btn.publish')}</span></div>
       ${access}
@@ -232,21 +232,21 @@ export function renderGuide() {
       <p>${t('form.guide.s1.text', { table })}</p>
       ${access}
       ${sameLinkBox}
-      <div class="guide-row"><button type="button" class="primary" id="guide-publish" data-guide="publish"${G.publishing ? ' disabled' : ''}>${G.publishing ? t('form.guide.s1.working') : t('form.guide.s1.btn')}</button></div>
+      <div class="guide-row guide-main"><button type="button" class="primary" id="guide-publish" data-guide="publish"${G.publishing ? ' disabled' : ''}>${G.publishing ? t('form.guide.s1.working') : t('form.guide.s1.btn')}</button></div>
       ${G.declined ? `<p class="guide-declined" id="guide-declined" role="status">${t('form.guide.s1.declined')}</p>` : ''}
     </div>`;
   const s1 = current !== 1 ? '' : publishBody;
 
   const s2 = current !== 2 ? '' : `<div class="guide-body">
       <p>${t('form.guide.s2.text', { page })}</p>
-      <div class="guide-row">${open}<button type="button" class="qf-link" data-guide="opened">${t('form.guide.s2.copiedBtn')}</button></div>
+      <div class="guide-row guide-main">${open}<button type="button" class="qf-link" data-guide="opened">${t('form.guide.s2.copiedBtn')}</button></div>
       ${side}
       <div class="guide-pic guide-bar" aria-hidden="true"><span class="hl">${t('form.guide.btn.share')}</span><i>›</i><span class="hl">${t('form.guide.btn.copyLink')}</span></div>
     </div>`;
 
   const s3 = current !== 3 ? '' : `<div class="guide-body">
       <p>${t('form.guide.s3.text')}</p>
-      <div class="guide-paste">
+      <div class="guide-paste guide-main">
         <input id="guide-link" type="url" autocomplete="off" spellcheck="false" placeholder="${esc(t('form.guide.s3.placeholder'))}" aria-label="${esc(t('form.guide.s3.aria'))}" value="${esc(G.prefill || '')}">
         <button type="button" id="guide-clip" data-guide="clip">${t('form.link.pasteBtn')}</button>
         <button type="button" id="guide-go" class="primary" data-guide="go">${t('form.guide.s3.goBtn')}</button>

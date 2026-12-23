@@ -292,7 +292,8 @@ async function prepareForm({ sourceVsId, pastedLink, msg, published = true, seed
   $('step1').classList.add('hidden');
   forgetPublishGuide(); // le formulaire est lié : plus rien à attendre du guide de publication, ni à reprendre
   $('editor').classList.remove('hidden');
-  renderQuestionList();
+  state.expandedId = null;
+  renderQuestionList({ reset: true });
   showEditorTab('questions');
   refreshLinkBanner();
 }
@@ -334,7 +335,9 @@ export async function refreshLinkBanner({ justLinked = false } = {}) {
   try { published = !!(await isSectionPublished(vsId)); } catch (e) { /* lecture impossible : on suppose non publié */ }
   const k = published ? 'nolink' : 'draft';
   el.className = 'nolink-banner';
-  el.innerHTML = `<div class="nolink-text"><strong>${I18n.t(`form.link.banner.${k}.title`)}</strong> ${I18n.t(`form.link.banner.${k}.text`)}</div>
+  // Une ligne : ce qui manque et le bouton qui le règle. L'explication entière reste en info-bulle, et lue par un lecteur d'écran.
+  const text = I18n.t(`form.link.banner.${k}.text`);
+  el.innerHTML = `<div class="nolink-text" title="${esc(text)}"><strong>${I18n.t(`form.link.banner.${k}.title`)}</strong> <span class="visually-hidden">${text}</span></div>
     <button type="button" class="primary" id="nolink-go">${I18n.t(`form.link.banner.${k}.btn`)}</button>`;
   setAddressAvailable(false);
 }
@@ -410,10 +413,14 @@ async function autosaveAppearance() {
   saveMsg($('appearance-msg'), persisted, I18n.t('form.editor.savedGeneric'));
   return persisted;
 }
-// Quitter le champ (ou cocher, ou choisir une couleur) écrit tout de suite ; ce qui attendait la frappe est alors écrit aussi.
+// Quitter le champ (ou cocher, ou choisir une couleur) écrit tout de suite ; ce qui attendait la frappe est alors écrit aussi. Une écriture que Grist refuse retourne au moteur, qui
+// la réessaie et la dit « pas encore écrite » : sans cela, quitter le champ pendant un refus oubliait le réglage en silence, et `fermer` répondait à GFS que tout était écrit.
 function saveAppearanceNow() {
   editorAutosave.forget('settings');
-  return autosaveAppearance();
+  return editorAutosave.track(autosaveAppearance().then((persisted) => {
+    if (!persisted) editorAutosave.touch('settings', autosaveAppearance);
+    return persisted;
+  }));
 }
 ['opt-title', 'opt-desc', 'opt-emoji', 'opt-accent', 'opt-progress', 'opt-submit', 'opt-endmsg', 'opt-redirect'].forEach(id => {
   $(id).addEventListener('change', saveAppearanceNow);
@@ -440,7 +447,7 @@ async function mountLogoEditor(opts) {
   const legacy = opts?.logoUrl && !opts?.logoImage; // formulaire d'avant : un logo par adresse, qui ne s'affiche plus
   host.innerHTML = `${legacy ? `<p class="muted qf-logo-legacy">${esc(I18n.t('form.appearance.logoLegacyNote'))}</p>` : ''}${imageEditorHtml(opts?.logoImage, { sizes: false })}`;
   host.getImage = () => opts?.logoImage || null; // jusqu'au câblage ci-dessous (qui le remplace)
-  host._autoSave = autosaveAppearance;
+  host._autoSave = saveAppearanceNow;
   let tables = [];
   try { tables = await grist.docApi.listTables(); } catch (e) { tables = []; }
   if (token !== logoMountToken) return; // un autre remplissage des champs a remplacé ce DOM entre-temps
@@ -460,6 +467,8 @@ $('opt-internal-mode').addEventListener('change', async () => {
     try { await ensureRespondentProbeTable(); }
     catch (e) { msg.innerHTML = `<span class="err">${I18n.t('form.internal.enableError', { message: esc(e.message) })}</span>`; $('opt-internal-mode').checked = false; return; }
   }
+  const open = state.expandedId ? cardByKey(state.expandedId) : null;
+  if (open) await cardBodyOf(open)._settled?.(); // la carte ouverte va être refaite juste après : ce qu'elle portait part d'abord
   const persisted = await saveConfig(state.options.publicUrl, state.options.viewRef);
   saveMsg(msg, persisted, turnedOn ? I18n.t('form.internal.enabled') : I18n.t('form.editor.savedGeneric'));
   renderQuestionList(); // affiche/masque le bouton "Réserver à..." de chaque carte selon le nouvel état
@@ -661,14 +670,12 @@ export function showModelPanel(id) {
     <h2>${esc(pick(model.nom, lang))}</h2>
     <p class="muted">${esc(pick(model.description, lang))}</p>
     <p class="muted">${t('form.model.intro')}</p>
-    <h3 class="model-sub">${t('form.model.questionsTitle', { n: answerCount(model) })}</h3>
-    <ul class="model-list">${rows}</ul>
     <label for="modelTable">${t('form.model.tableLabel')}</label>
     <input id="modelTable" type="text" value="${esc(draft ? draft.table : pick(model.table, lang))}" autocomplete="off">
     <p class="muted" style="margin-top:4px">${t('form.model.tableHint')}</p>
     <p class="muted">${t('form.model.nothingYet')} ${t('form.model.draftKept')}</p>
-    <button id="modelCreate" type="button" class="primary" data-model="create">${t('form.model.createBtn')}</button>
-    <p id="model-msg" class="muted" role="status" aria-live="polite"></p>`;
+    <details class="model-questions"><summary>${t('form.model.questionsTitle', { n: answerCount(model) })}</summary><ul class="model-list">${rows}</ul></details>
+    <div class="sticky-bar"><button id="modelCreate" type="button" class="primary" data-model="create">${t('form.model.createBtn')}</button><p id="model-msg" class="muted" role="status" aria-live="polite"></p></div>`;
   showStartView('model');
   return true;
 }
@@ -920,7 +927,7 @@ export async function loadResponsesSummary() {
   }
 }
 
-// ───────────────────────── Liste des questions : cartes repliées, une seule dépliée à la fois ─────────────────────────
+// ───────────────────────── Liste des questions : une ligne par question, une seule carte dépliée à la fois ─────────────────────────
 
 export function questionSummary(q) {
   const parts = [];
@@ -943,46 +950,224 @@ export function questionSummary(q) {
   return parts.join(' · ');
 }
 
-// Édition directe : chaque carte affiche TOUJOURS son formulaire de réglages (voir
-// renderCardBody), plus d'accordéon à déplier — l'esprit "ce que vous voyez est ce que vous
-// obtenez" de la maquette. Poignée de glisser-déposer et flèches restent dans une petite barre
-// au-dessus de la carte (visible au survol via le CSS), le corps de la carte étant lui-même
-// stylé pour ressembler au rendu que verra le répondant (voir widget.css, ".qcard").
-export function cardShell(q, i, total, isNew) {
-  const id = isNew ? '__new__' : q.id;
-  return `<div class="qcard" data-id="${id}" data-kind="${isNew ? '' : q.kind}">
-    <div class="qcard-toolbar">
-      ${!isNew ? `<span class="qgrip" draggable="true" data-qid="${id}" title="${esc(I18n.t('form.editor.dragToReorder'))}">${ICONS.grip}</span>
+// Une question = une ligne (titre, obligatoire, type). Un clic la déplie : son formulaire de réglages (renderCardBody) n'est
+// construit qu'à ce moment-là, et une seule carte est ouverte à la fois (`state.expandedId`). Avant, toutes les cartes étaient
+// toujours ouvertes : à 700 x 400, une seule question tenait à l'écran et « Ajouter une question » était 11 000 px plus bas
+// (audit d'interface du 23 déc 2026, changement 1). La carte ouverte reste éditée sur place, sans bouton Enregistrer.
+//
+// Ce qu'une carte ne perd jamais en se repliant : une saisie que Form+ n'a pas pu enregistrer (question incomplète, refus de
+// Grist) garde son formulaire tel quel, caché, et la ligne le dit (« À compléter », « Pas enregistré ») ; voir `releaseBody`.
+const NEW_CARD = '__new__'; // la carte vierge ; une précédente encore en attente (enregistrement en cours, ou incomplète) s'appelle `__new__1`, `__new__2`…
+const isDraftCard = (card) => String(card.dataset.id || '').startsWith(NEW_CARD);
+const cardKeyOf = (card) => (card.dataset.nativeId != null ? `native:${card.dataset.nativeId}` : card.dataset.id);
+const cardByKey = (key) => [...$('qlist').children].find(c => cardKeyOf(c) === key) || null;
+const cardBodyOf = (card) => card.querySelector('.qcard-body');
+const isCardOpen = (card) => card.classList.contains('open');
+
+// La ligne de titre d'une carte. Ses morceaux ne sont jamais reconstruits, seulement réécrits (paintCardHead) : un clic dont
+// l'appui et le relâché encadrent un enregistrement serait perdu si l'élément visé avait été remplacé entre les deux.
+function cardHeadToggleHtml(bodyId, extra = '') {
+  return `<button type="button" class="qcard-toggle" aria-expanded="false" aria-controls="${bodyId}">
+        <span class="qcard-ico" aria-hidden="true"></span>
+        <span class="qcard-title"></span>
+        <span class="qcard-req hidden" title="${esc(I18n.t('form.editor.requiredFlag'))}">${ICONS.star}<span class="visually-hidden">${I18n.t('form.editor.requiredFlag')}</span></span>
+        <span class="qcard-flag hidden"></span>
+        <span class="qcard-cond hidden" title="${esc(I18n.t('form.editor.conditionFlag'))}">${ICONS.branch}<span class="visually-hidden">${I18n.t('form.editor.conditionFlag')}</span></span>
+        ${extra || '<span class="qcard-kind"></span>'}
+        <span class="qcard-fold">${I18n.t('form.editor.foldCard')}</span>
+        <span class="qcard-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+      </button>`;
+}
+
+export function cardShell(q) {
+  const id = q ? q.id : NEW_CARD;
+  return `<div class="qcard${q ? '' : ' qcard-new'}" data-id="${id}" data-kind="${q ? q.kind : ''}">
+    <div class="qcard-head">
+      <span class="qgrip" draggable="true" title="${esc(I18n.t('form.editor.dragToReorder'))}">${ICONS.grip}</span>
+      <span class="qcard-new-flag">${ICONS.plus}<span>${I18n.t('form.editor.newQuestionFlag')}</span></span>
       <div class="qcard-order">
-        <button type="button" class="icon-btn" data-move="up" data-qid="${id}" ${i === 0 ? 'disabled' : ''} title="${esc(I18n.t('form.editor.moveUp'))}">${ICONS.arrowUp}</button>
-        <button type="button" class="icon-btn" data-move="down" data-qid="${id}" ${i === total - 1 ? 'disabled' : ''} title="${esc(I18n.t('form.editor.moveDown'))}">${ICONS.arrowDown}</button>
-      </div>` : `<span class="qcard-new-flag">${ICONS.plus}<span>${I18n.t('form.editor.newQuestionFlag')}</span></span>`}
+        <button type="button" class="icon-btn" data-move="up" title="${esc(I18n.t('form.editor.moveUp'))}">${ICONS.arrowUp}</button>
+        <button type="button" class="icon-btn" data-move="down" title="${esc(I18n.t('form.editor.moveDown'))}">${ICONS.arrowDown}</button>
+      </div>
+      ${cardHeadToggleHtml(`qcard-body-${id}`)}
     </div>
-    <div class="qcard-body"></div>
+    <div class="qcard-body hidden" id="qcard-body-${id}"></div>
   </div>`;
 }
 
-export function renderQuestionList() {
+function questionCard(q) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = cardShell(q);
+  const card = tpl.content.firstElementChild;
+  paintCardHead(card);
+  return card;
+}
+
+// Écrit dans la ligne ce que la question vaut maintenant (dernier enregistrement), ou, pour une question pas encore créée, ce
+// qui est tapé dans sa carte.
+function paintCardHead(card) {
+  if (card.dataset.nativeId != null) return;
+  const body = cardBodyOf(card);
+  const id = card.dataset.id;
+  const draft = isDraftCard(card);
+  const q = draft
+    ? { label: body.querySelector('.qf-label')?.value.trim(), kind: body.querySelector('.qtype-opt.active')?.dataset.kind || 'text', required: !!body.querySelector('.qf-required')?.checked }
+    : state.cfgQuestions.find(x => x.id === id);
+  if (!q) return;
+  const part = (sel) => card.querySelector(`.qcard-head ${sel}`);
+  const label = q.label || I18n.t(draft ? 'form.editor.newQuestionFlag' : 'form.editor.untitledQuestion');
+  if (card.dataset.kind !== q.kind || !part('.qcard-ico').firstChild) part('.qcard-ico').innerHTML = (KINDS.find(k => k.id === q.kind) || KINDS[0]).icon;
+  card.dataset.kind = q.kind;
+  part('.qcard-title').textContent = label;
+  part('.qcard-title').title = label;
+  part('.qcard-kind').textContent = kindLabel(q.kind);
+  part('.qcard-req').classList.toggle('hidden', !q.required || LAYOUT_KINDS.has(q.kind));
+  part('.qcard-cond').classList.toggle('hidden', !normalizeCondition(q.condition)?.rules?.length);
+  part('.qcard-flag').classList.toggle('hidden', !body._issue);
+  part('.qcard-flag').textContent = body._issue ? I18n.t(body._issue === 'refused' ? 'form.editor.notSavedFlag' : 'form.editor.incompleteFlag') : '';
+}
+
+// Une carte change d'identifiant (carte vierge mise de côté, ou devenue une vraie question) : ceux de la page qui en dérivent suivent.
+function renameCard(card, id) {
+  const old = card.dataset.id;
+  for (const el of card.querySelectorAll('[id], [for], [aria-controls]')) {
+    for (const attr of ['id', 'for', 'aria-controls']) {
+      const v = el.getAttribute(attr);
+      if (v && v.endsWith(old)) el.setAttribute(attr, v.slice(0, -old.length) + id);
+    }
+  }
+  if (state.expandedId === old) state.expandedId = id;
+  card.dataset.id = id;
+}
+
+function markCardOpen(card, open) {
+  card.classList.toggle('open', open);
+  card.querySelector('.qcard-toggle').setAttribute('aria-expanded', String(open));
+  cardBodyOf(card).classList.toggle('hidden', !open);
+}
+
+// Construit le formulaire de réglages d'une carte, une seule fois. Un échec (environnement inhabituel) ne fait jamais planter la liste.
+function fillCardBody(card) {
+  const body = cardBodyOf(card);
+  if (card.dataset.nativeId != null) return Promise.resolve();
+  return body._filled || buildCardBody(card.dataset.id, body);
+}
+
+// Les champs s'affichent avant que la carte sache enregistrer (listes de tables et de colonnes lues dans Grist, parfois lentement) : ce qui
+// est tapé puis quitté pendant ce temps s'enregistre dès qu'elle le sait, et `_settled` attend jusque-là - sinon replier la carte le perdait.
+function buildCardBody(id, body) {
+  const waiting = async () => { await body._filled; if (body._settled !== waiting) await body._settled(); };
+  body._settled = waiting;
+  // `_touched` : la personne y a fait quelque chose (une carte vierge à laquelle personne n'a touché ne crée jamais de question, ni de colonne).
+  // `_dirty` : elle y a fait quelque chose depuis le dernier enregistrement ; replier la carte l'écrit même si aucun champ n'avait le focus.
+  body._touched = false;
+  const mark = (sel) => (e) => { if (!sel || e.target.closest(sel)) { body._touched = true; body._dirty = true; } };
+  ['input', 'change'].forEach(evt => body.addEventListener(evt, mark()));
+  body.addEventListener('click', mark('.qtype-opt, .qf-display-btn, .qf-cond-remove, .qf-cond-mode-btn'));
+  body.addEventListener('mousedown', mark('.combo-opt'));
+  body._filled = renderCardBody(id, body).catch(() => {}).then(() => {
+    if (body._dirty && body._saveNow && !body.contains(document.activeElement)) body._saveNow();
+  });
+  return body._filled;
+}
+
+function openCard(card) {
+  const key = cardKeyOf(card);
+  const other = state.expandedId && state.expandedId !== key ? cardByKey(state.expandedId) : null;
+  state.expandedId = key;
+  if (other) foldCard(other);
+  markCardOpen(card, true);
+  return fillCardBody(card);
+}
+
+async function foldCard(card) {
+  const body = cardBodyOf(card);
+  if (state.expandedId === cardKeyOf(card)) state.expandedId = null;
+  markCardOpen(card, false);
+  if (card.dataset.nativeId != null) return;
+  if (isDraftCard(card) && !body._touched) { // restée vierge : rien à garder
+    body._gone = true;
+    const focused = card.contains(document.activeElement);
+    card.remove();
+    syncCardOrder();
+    if (focused) $('qadd').focus({ preventScroll: true });
+    return;
+  }
+  await body._settled?.(); // quitter la carte vient de lancer son enregistrement (wireCardFooter)
+  releaseBody(card, body);
+}
+
+// Une carte repliée rend son formulaire (il se reconstruira depuis la question enregistrée, conditions des autres questions
+// comprises), sauf s'il porte encore une saisie que rien d'autre ne garde.
+function releaseBody(card, body) {
+  paintCardHead(card);
+  if (isCardOpen(card) || cardBodyOf(card) !== body || body._issue) return;
+  body.replaceWith(body.cloneNode(false)); // sans contenu, ni écouteurs, ni rien de ce que la carte y avait posé
+}
+
+// Déplie ou replie depuis la ligne elle-même : la ligne cliquée reste sous le pointeur, même quand la carte ouverte juste
+// au-dessus se replie en même temps ; puis ce qui s'ouvre se montre en entier s'il tient à l'écran.
+function toggleCard(card) {
+  const top = card.getBoundingClientRect().top;
+  const opened = isCardOpen(card) ? foldCard(card) && null : openCard(card);
+  const shift = card.getBoundingClientRect().top - top;
+  if (shift) window.scrollBy(0, shift);
+  opened?.then(() => { if (isCardOpen(card)) card.scrollIntoView({ block: 'nearest' }); });
+}
+
+// Remet les cartes dans l'ordre des questions (les cartes pas encore créées restent en bas), avec leurs flèches (éteintes aux
+// deux bouts) et le texte de la liste vide.
+function syncCardOrder() {
   const list = $('qlist');
   const total = state.cfgQuestions.length;
-  let html = state.cfgQuestions.map((q, i) => cardShell(q, i, total, false)).join('');
-  if (state.expandedId === '__new__') html += cardShell(null, total, total, true);
-  list.innerHTML = html;
-  $('qlist-empty').classList.toggle('hidden', total > 0 || state.expandedId === '__new__');
-  // Chaque carte peuple son propre formulaire (table/colonnes, conditions…) de façon
-  // indépendante et silencieuse : un échec sur une carte (environnement inhabituel) n'empêche
-  // jamais les autres de s'afficher, et ne fait jamais planter la liste.
-  [...list.children].forEach(card => {
-    if (card.dataset.nativeId != null) return; // champ natif : déjà entièrement rendu, rien à peupler
-    const body = card.querySelector('.qcard-body');
-    if (body) renderCardBody(card.dataset.id, body).catch(() => {});
+  let next = list.querySelector('.qcard:not(.qcard-native)');
+  state.cfgQuestions.forEach((q, i) => {
+    const card = cardByKey(q.id);
+    if (!card) return;
+    while (next && next !== card && isDraftCard(next) && !next.contains(document.activeElement)) {
+      const draft = next;
+      next = next.nextElementSibling;
+      list.append(draft);
+    }
+    if (next === card) next = card.nextElementSibling; else list.insertBefore(card, next);
+    card.querySelector('[data-move="up"]').disabled = i === 0;
+    card.querySelector('[data-move="down"]').disabled = i === total - 1;
   });
+  $('qlist-empty').classList.toggle('hidden', !!list.querySelector('.qcard:not(.qcard-native)'));
+}
+
+// Redessine toute la liste depuis `state.cfgQuestions`. Une carte qui porte une saisie pas enregistrée (y compris une question
+// neuve restée incomplète) est gardée telle quelle, sauf `reset` : un autre formulaire s'ouvre, ou celui-ci est relu.
+export function renderQuestionList({ reset = false } = {}) {
+  const list = $('qlist');
+  if (reset) {
+    list.querySelectorAll('.qcard-body').forEach(b => { b._gone = true; }); // ce qui attendait est déjà écrit (saveEditorBeforeLeaving) ; ces cartes ne sont plus celles du formulaire affiché
+  }
+  const cards = state.cfgQuestions.map(q => {
+    const old = reset ? null : cardByKey(q.id);
+    const card = old && cardBodyOf(old)._issue ? old : questionCard(q);
+    paintCardHead(card);
+    return card;
+  });
+  if (!reset) cards.push(...[...list.children].filter(isDraftCard));
+  // Les champs natifs se relisent dans Grist (renderNativeFieldCards) : ceux du même formulaire restent affichés en attendant,
+  // sinon la liste entière sautait de leur hauteur à chaque redessin.
+  const natives = !reset && state.currentLink?.vsId != null && list.dataset.nativeOf === String(state.currentLink.vsId)
+    ? [...list.querySelectorAll('.qcard-native')] : [];
+  list.replaceChildren(...natives, ...cards);
+  syncCardOrder();
+  const open = state.expandedId ? cardByKey(state.expandedId) : null;
+  if (open) openCard(open);
+  else if (state.expandedId && !String(state.expandedId).startsWith('native:')) state.expandedId = null; // question d'un autre formulaire, ou supprimée
   renderNativeFieldCards(list);
 }
 
 $('qlist').addEventListener('click', (e) => {
+  const card = e.target.closest('.qcard');
+  if (!card) return;
   const moveEl = e.target.closest('[data-move]');
-  if (moveEl) { e.stopPropagation(); moveQuestion(moveEl.dataset.qid, moveEl.dataset.move); }
+  if (moveEl) { e.stopPropagation(); moveQuestion(card.dataset.id, moveEl.dataset.move); return; }
+  if (e.target.closest('.qcard-toggle')) toggleCard(card);
 });
 
 // Glisser-déposer pour réordonner, en plus des flèches (gardées pour le clavier et les lecteurs
@@ -990,7 +1175,7 @@ $('qlist').addEventListener('click', (e) => {
 $('qlist').addEventListener('dragstart', (e) => {
   const grip = e.target.closest('.qgrip');
   if (!grip) { e.preventDefault(); return; }
-  state.dragQId = grip.dataset.qid;
+  state.dragQId = grip.closest('.qcard').dataset.id;
   e.dataTransfer.effectAllowed = 'move';
 });
 $('qlist').addEventListener('dragover', (e) => {
@@ -1014,25 +1199,38 @@ $('qlist').addEventListener('drop', async (e) => {
   if (fromIdx < 0 || toIdx < 0) return;
   const [moved] = state.cfgQuestions.splice(fromIdx, 1);
   state.cfgQuestions.splice(toIdx, 0, moved);
+  // Les cartes changent de place, elles ne sont pas refaites : celle qui est ouverte garde ce qu'on y tape.
+  const dragged = cardByKey(fromId);
+  if (dragged) card[fromIdx < toIdx ? 'after' : 'before'](dragged);
+  syncCardOrder();
   await saveConfig(state.options.publicUrl, state.options.viewRef);
-  renderQuestionList();
 });
+
+// « Ajouter une question » : la carte vierge s'ouvre tout de suite, sans attendre l'enregistrement de la précédente (que quitter
+// cette carte vient de lancer). Celle-ci suit son cours : elle devient une question, ou se replie avec « À compléter ». Une carte
+// vierge à laquelle personne n'a touché ressert.
+let draftCount = 0;
 $('qadd').addEventListener('click', () => {
-  state.expandedId = '__new__';
-  renderQuestionList();
-  const card = $('qlist').lastElementChild;
-  card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  let card = cardByKey(NEW_CARD);
+  if (card && cardBodyOf(card)._touched) { renameCard(card, `${NEW_CARD}${++draftCount}`); card = null; }
+  if (!card) {
+    card = questionCard(null);
+    $('qlist').append(card);
+    $('qlist-empty').classList.add('hidden');
+  }
+  openCard(card);
+  card.scrollIntoView({ block: 'nearest' });
   // Le corps de la carte se peuple de façon asynchrone (renderCardBody) : le champ titre n'existe
   // pas encore au moment de ce clic, d'où cette attente courte avant de lui donner le focus —
   // pouvoir taper le titre tout de suite est le principal geste attendu juste après "Ajouter une
   // question" en édition directe.
   let tries = 0;
   const tryFocus = () => {
-    const label = card?.querySelector('.qf-label');
-    if (label) { label.focus(); return; }
+    const label = card.querySelector('.qf-label');
+    if (label) { if (isCardOpen(card)) { label.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest' }); } return; }
     if (++tries < 20) setTimeout(tryFocus, 50);
   };
-  setTimeout(tryFocus, 50);
+  tryFocus();
 });
 $('qreset').addEventListener('click', resetQuestions);
 
@@ -1040,9 +1238,20 @@ export async function moveQuestion(id, dir) {
   const i = state.cfgQuestions.findIndex(q => q.id === id);
   const j = dir === 'up' ? i - 1 : i + 1;
   if (i < 0 || j < 0 || j >= state.cfgQuestions.length) return;
+  const neighbour = cardByKey(state.cfgQuestions[j].id);
   [state.cfgQuestions[i], state.cfgQuestions[j]] = [state.cfgQuestions[j], state.cfgQuestions[i]];
+  const card = cardByKey(id);
+  if (card && neighbour) {
+    // C'est la voisine qui passe de l'autre côté : la carte déplacée garde le focus (clavier) et ce qu'on y tape, et la page
+    // défile d'autant pour que la flèche reste sous le pointeur, prête pour un autre clic.
+    const top = card.getBoundingClientRect().top;
+    card[dir === 'up' ? 'after' : 'before'](neighbour);
+    syncCardOrder();
+    window.scrollBy(0, card.getBoundingClientRect().top - top);
+    const arrow = card.querySelector(`[data-move="${dir}"]`);
+    if (arrow.disabled) card.querySelector(`[data-move="${dir === 'up' ? 'down' : 'up'}"]`).focus({ preventScroll: true });
+  }
   await saveConfig(state.options.publicUrl, state.options.viewRef);
-  renderQuestionList();
 }
 
 // Questions utilisables comme SOURCE d'une condition d'affichage : tous les types qui
@@ -1419,7 +1628,16 @@ const CARD_CHANGED_FIELDS = '.qf-scale-min, .qf-scale-max';
 // blur d'une frappe rapide (avant que le premier round-trip réseau ne soit terminé) mette bien à
 // jour l'entrée déjà créée au lieu d'en recréer une autre avec un id différent.
 function wireCardFooter(id, body, q, combos, isNew) {
-  body.querySelector('.qf-cancel').addEventListener('click', () => { editorAutosave.forget(`card:${id}`); state.expandedId = null; renderQuestionList(); });
+  // `.qcard-footer` compris : « Annuler » du choix d'une image (imageEditorHtml) porte la même classe et vient avant dans la carte.
+  body.querySelector('.qcard-footer .qf-cancel').addEventListener('click', () => {
+    editorAutosave.forget(cardKey);
+    body._gone = true;
+    const card = body.closest('.qcard');
+    if (card && state.expandedId === cardKeyOf(card)) state.expandedId = null;
+    card?.remove();
+    syncCardOrder();
+    $('qadd').focus({ preventScroll: true });
+  });
 
   // Édition directe : quitter le titre, la description ou les options, ou cocher "Obligatoire",
   // enregistre tout seul (pas de bouton). rerender=isNew : une question qui existe déjà n'a pas
@@ -1432,16 +1650,22 @@ function wireCardFooter(id, body, q, combos, isNew) {
   // avec le résultat de chaque sauvegarde réussie : un second blur déclenché avant la fin du
   // premier aller-retour réseau attend que celui-ci se termine, puis repart de la question qu'il
   // vient de créer/modifier au lieu d'un `existing` resté figé sur `null` ou sur l'ancienne valeur.
+  // `_gone` : la carte s'en va (« Annuler », « Supprimer », autre formulaire ouvert), plus rien ne s'écrit depuis elle. Retirer de la page une
+  // carte qui a le focus déclenche son focusout (Chrome) : sans ce drapeau, la question supprimée se réenregistrait aussitôt, en dernière
+  // position du document, et « Annuler » créait une question « Réponse » (mesuré le 23 déc 2026, tests/grist-env/e2e-question-list.js).
   let autoSaving = Promise.resolve();
-  // Question supprimée (« corbeille », plus bas) : retirer sa carte du DOM fait perdre le focus à la corbeille (focusout), donc lance
-  // saveNow, qui la réécrirait aussitôt dans le document (mesuré le 23 déc 2026 : la question supprimée revenait en dernière position).
-  // Une fois posé, plus aucun enregistrement de cette carte n'a lieu, ni par le focus, ni par le moteur « toujours enregistré ».
-  let gone = false;
   const autoSave = () => {
-    if (gone) return autoSaving;
+    if (body._gone) return autoSaving;
+    body._dirty = false;
+    body._inFlight = (body._inFlight || 0) + 1;
     autoSaving = autoSaving
-      .then(() => (gone ? null : saveQuestionFromCard(id, body, q, combos, { rerender: isNew })))
-      .then((saved) => { if (saved) q = saved; });
+      .then(() => saveQuestionFromCard(id, body, q, combos, { rerender: isNew }))
+      .then((saved) => {
+        body._inFlight--;
+        if (saved) q = saved;
+        const card = body.closest('.qcard');
+        if (card) releaseBody(card, body); // la ligne suit ce qui vient d'être enregistré ; une carte repliée entre-temps rend son formulaire
+      });
     return autoSaving;
   };
   // Exposée pour wireImageEditor (câblée après cette fonction) : une image ajoutée/retirée/
@@ -1465,7 +1689,7 @@ function wireCardFooter(id, body, q, combos, isNew) {
   // Consigne GFS 043 (règle 16, « toujours enregistré ») : le texte tapé dans une question DÉJÀ enregistrée s'écrit tout seul un instant
   // après la dernière frappe (moteur du kit, editor-autosave.js), sans attendre qu'on quitte la carte. Une question toute neuve (isNew)
   // reste écrite en quittant sa carte : l'écrire à la première pause donnerait à sa colonne de destination le nom d'un libellé à moitié tapé.
-  const cardKey = `card:${id}`;
+  const cardKey = `card:${isNew ? `${NEW_CARD}${uid()}` : id}`; // propre à cette carte, même quand deux cartes pas encore créées attendent
   const writeCard = async () => {
     if (!body.isConnected) return true; // la carte a été refermée ou redessinée entre-temps : ce qu'elle portait est déjà écrit
     await autoSave();
@@ -1483,8 +1707,12 @@ function wireCardFooter(id, body, q, combos, isNew) {
   // l'écriture à son compte (réessai 1 s, 3 s, 8 s, état « error ») ; `track` fait attendre cette écriture-ci à l'appel « fermer » de GFS.
   const saveNow = () => {
     editorAutosave.forget(cardKey);
+    if (body._gone || (isNew && body._touched === false)) return;
     editorAutosave.track(autoSave().then(() => { if (body._saveRefused) editorAutosave.touch(cardKey, writeCard); }));
   };
+  body._saveNow = saveNow;
+  // Tout ce qui est parti (ou attend de partir) depuis cette carte est écrit, ou refusé : foldCard, « Dupliquer » et « Ajouter une question » s'y fient.
+  body._settled = () => { if (body._dirty || editorAutosave.pendingKeys.includes(cardKey)) saveNow(); return autoSaving; };
   body.addEventListener('focusout', (e) => {
     if (e.relatedTarget && body.contains(e.relatedTarget)) return;
     saveNow();
@@ -1502,7 +1730,7 @@ function wireCardFooter(id, body, q, combos, isNew) {
       danger: true,
     });
     if (!ok) return;
-    gone = true;
+    body._gone = true; // plus aucun enregistrement de cette carte, ni par le focus qu'elle perd en partant, ni par le moteur « toujours enregistré »
     await autoSaving.catch(() => {}); // un enregistrement déjà parti finit d'abord : il ne doit pas réécrire la question après son retrait
     editorAutosave.forget(`card:${id}`); // la question disparaît : plus rien à écrire pour elle
     // Retire aussi toute règle de condition qui référençait cette question ailleurs : sans ce
@@ -1523,15 +1751,17 @@ function wireCardFooter(id, body, q, combos, isNew) {
     renderQuestionList();
   });
   body.querySelector('[data-dup]')?.addEventListener('click', async () => {
-    // Relit l'entrée depuis state.cfgQuestions plutôt que de faire confiance à `q` : si un
-    // auto-enregistrement est encore en vol (chaîné sur autoSaving ci-dessus), state.cfgQuestions
-    // reflète déjà la dernière valeur upsertée dès qu'elle est disponible, sans attendre.
+    // Le dernier mot tapé part d'abord, puis la question se relit dans state.cfgQuestions plutôt que dans `q` : la copie porte
+    // ce que la carte affiche. La carte ouverte n'est pas refaite ; la copie s'ajoute en bas, repliée comme les autres.
+    await body._settled();
     const current = state.cfgQuestions.find(x => x.id === id) || q;
     const copy = { ...current, id: uid(), label: (current.label || '') + ' (copie)' };
     delete copy.importedFrom; // la copie n'est plus liée au champ natif d'origine
     state.cfgQuestions = [...state.cfgQuestions, copy];
+    const card = questionCard(copy);
+    $('qlist').append(card);
+    syncCardOrder();
     await saveConfig(state.options.publicUrl, state.options.viewRef);
-    renderQuestionList();
   });
 }
 
@@ -1727,12 +1957,43 @@ function upsertQuestion(q) {
     : [...state.cfgQuestions, q];
 }
 
+// Une question neuve vient d'être créée : sa carte vierge devient la sienne, sur place (la même ligne, avec sa poignée et ses
+// flèches), et reste ouverte si elle l'était. Son formulaire est refait à part puis échangé d'un coup : celui de la carte vierge
+// a encore « Annuler », pas « Dupliquer » ni « Supprimer ». Si la personne y est déjà revenue, l'échange attend son prochain départ.
+async function questionCreated(body, q, persisted) {
+  const card = body.closest('.qcard');
+  if (!card || card.parentElement !== $('qlist')) {
+    // Déjà échangé (un second enregistrement parti de la même carte vierge vient de finir) : la question a sa carte, rien à refaire.
+    if (body._filled) { const own = cardByKey(q.id); if (own) paintCardHead(own); return; }
+    state.expandedId = null; renderQuestionList(); return;
+  }
+  if (isDraftCard(card)) {
+    if (cardByKey(q.id)) { // la liste a été redessinée pendant l'enregistrement : la question y a déjà sa carte
+      body._gone = true;
+      if (state.expandedId === card.dataset.id) state.expandedId = null;
+      card.remove();
+      return;
+    }
+    renameCard(card, q.id);
+    card.classList.remove('qcard-new');
+    syncCardOrder();
+  }
+  if (!isCardOpen(card) && persisted) return; // repliée : releaseBody (juste après, wireCardFooter) lui rend un corps vide
+  if (body.contains(document.activeElement)) return;
+  const fresh = body.cloneNode(false);
+  await buildCardBody(q.id, fresh);
+  // `_inFlight` : un autre enregistrement de cette même carte est parti entre-temps, il refera l'échange avec ce qu'il porte.
+  if (cardBodyOf(card) !== body || body.contains(document.activeElement) || body._inFlight) return;
+  fresh.classList.toggle('hidden', !isCardOpen(card));
+  body.replaceWith(fresh);
+  if (!persisted) fresh._saveNow?.(); // Grist a refusé : la carte définitive reprend l'écriture à son compte, avec ses réessais
+}
+
 // Édition directe : chaque champ s'enregistre tout seul (voir les écouteurs "blur"/"change" dans
 // renderCardBody), sans bouton Enregistrer. rerender=false (le cas courant, une question déjà
 // existante) évite de reconstruire toute la liste à chaque frappe — la carte affiche déjà ce que
 // l'utilisateur vient de taper, inutile de la redessiner. rerender=true (question tout juste créée)
-// reconstruit la liste, pour faire apparaître la nouvelle carte et réinitialiser l'emplacement
-// "nouvelle question". Exportée aussi pour la suite de tests (#test), qui l'appelle directement
+// fait de la carte vierge celle de la question (questionCreated). Exportée aussi pour la suite de tests (#test), qui l'appelle directement
 // plutôt que de cliquer un bouton Enregistrer que le répondant ne voit jamais (voir renderCardBody).
 export async function saveQuestionFromCard(id, body, existing, combos, { rerender = true } = {}) {
   const msg = body.querySelector('.qf-msg');
@@ -1749,9 +2010,12 @@ export async function saveQuestionFromCard(id, body, existing, combos, { rerende
   // Vrai quand Grist a refusé l'écriture (pas quand la carte est incomplète : « ajoutez une option », rien à réessayer) : editor-autosave.js
   // réessaie alors (consigne GFS 043, règle 16 c).
   body._saveRefused = false;
-  const done = (persisted) => {
+  // `_issue` : ce que la ligne repliée doit dire de cette carte (paintCardHead), et la raison de garder son formulaire (releaseBody).
+  const incomplete = (key) => { body._issue = 'incomplete'; msg.innerHTML = `<span class="err">${I18n.t(key)}</span>`; };
+  const done = (persisted, q) => {
     body._saveRefused = !persisted;
-    if (rerender) { state.expandedId = null; renderQuestionList(); return; }
+    body._issue = persisted ? null : 'refused';
+    if (rerender) { questionCreated(body, q, persisted); return; }
     saveMsg(msg, persisted, I18n.t('form.editor.savedGeneric'));
     if (persisted) setTimeout(() => { if (msg.isConnected) msg.textContent = ''; }, 1500);
   };
@@ -1780,9 +2044,10 @@ export async function saveQuestionFromCard(id, body, existing, combos, { rerende
 
     if (LAYOUT_KINDS.has(kind)) {
       // Titre de section / bloc d'info : ne collecte rien, pas de destination ni d'obligatoire.
+      if (body._gone) return;
       upsertQuestion(q);
       const persisted = await saveConfig(state.options.publicUrl, state.options.viewRef);
-      done(persisted);
+      done(persisted, q);
       return q;
     }
 
@@ -1805,7 +2070,7 @@ export async function saveQuestionFromCard(id, body, existing, combos, { rerende
     if (kind === 'scale') {
       q.scaleMin = Number(body.querySelector('.qf-scale-min').value) || 1;
       q.scaleMax = Number(body.querySelector('.qf-scale-max').value) || 5;
-      if (q.scaleMax <= q.scaleMin) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.scaleMaxError')}</span>`; return; }
+      if (q.scaleMax <= q.scaleMin) { incomplete('form.editor.scaleMaxError'); return; }
       q.scaleLowLabel = body.querySelector('.qf-scale-low').value.trim();
       q.scaleHighLabel = body.querySelector('.qf-scale-high').value.trim();
     }
@@ -1813,7 +2078,7 @@ export async function saveQuestionFromCard(id, body, existing, combos, { rerende
     if (TABLE_SOURCED_KINDS.has(kind)) {
       q.sourceTable = combos.srcTable.value;
       q.sourceCol = combos.srcCol.value;
-      if (!q.sourceTable || !q.sourceCol) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.pickSourceTableCol')}</span>`; return; }
+      if (!q.sourceTable || !q.sourceCol) { incomplete('form.editor.pickSourceTableCol'); return; }
       // La colonne de destination est TOUJOURS la référence cachée que crée/retrouve
       // ensureChoiceField/ensureRefListField, jamais un choix libre : c'est ce qui garantit que
       // la lecture fonctionne aussi pour la session anonyme (voir docs/01, "piège visibleCol").
@@ -1833,10 +2098,10 @@ export async function saveQuestionFromCard(id, body, existing, combos, { rerende
     } else {
       if (FIXED_LIST_KINDS.has(kind)) {
         q.choices = body.querySelector('.qf-choices').value.split('\n').map(s => s.trim()).filter(Boolean);
-        if (!q.choices.length) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.addAtLeastOneOption')}</span>`; return; }
+        if (!q.choices.length) { incomplete('form.editor.addAtLeastOneOption'); return; }
       }
       q.writeTable = combos.writeTable.value || mainTableId;
-      if (!q.writeTable) { msg.innerHTML = `<span class="err">${I18n.t('form.editor.pickDestColumn')}</span>`; return; }
+      if (!q.writeTable) { incomplete('form.editor.pickDestColumn'); return; }
       // Colonne existante choisie dans la liste : réutilisée SEULEMENT si son type Grist réel
       // correspond encore au type attendu pour ce type de question. Sans cette vérification, une
       // question déjà enregistrée dont on change le TYPE (ex. Texte -> Nombre) sur un formulaire
@@ -1865,12 +2130,14 @@ export async function saveQuestionFromCard(id, body, existing, combos, { rerende
       }
       if (q.writeTable !== mainTableId) await ensureTableGate(q.writeTable, state.currentFormSection.viewRef);
     }
+    if (body._gone) return; // supprimée pendant cette écriture : elle ne doit pas revenir
     upsertQuestion(q);
     const persisted = await saveConfig(state.options.publicUrl, state.options.viewRef);
-    done(persisted);
+    done(persisted, q);
     return q;
   } catch (e) {
     body._saveRefused = true;
+    body._issue = 'refused';
     msg.innerHTML = `<span class="err">${I18n.t('form.editor.genericError', { message: esc(e.message) })}</span>`;
   }
 }
@@ -1912,11 +2179,13 @@ function nativeFieldCardHtml(fieldId, fl) {
   const acceptBox = acceptable
     ? `<label class="checkbox-row qf-native-accept" title="${esc(I18n.t('form.editor.nativeAcceptUrlTitle', { name: fl.colId }))}"><input type="checkbox" data-native-accept="${fieldId}" data-native-col="${esc(fl.colId)}" ${(fl.options || {}).formAcceptFromUrl ? 'checked' : ''}><span>${I18n.t('form.editor.acceptUrlOption')}</span> <code>${esc(fl.colId)}</code></label>`
     : '';
+  const tag = `<span class="qcard-native-tag" title="${esc(I18n.t('form.editor.nativeFieldHint'))}">${ICONS.lock}<span>${I18n.t('form.editor.nativeFieldTag')}</span></span>`;
   return `<div class="qcard qcard-native" data-native-id="${fieldId}">
-    <div class="qcard-toolbar">
-      <span class="qcard-native-tag">${ICONS.lock}<span>${I18n.t('form.editor.nativeFieldTag')}</span></span>
+    <div class="qcard-head">
+      ${cardHeadToggleHtml(`qcard-body-native-${fieldId}`, tag)}
     </div>
-    <div class="qcard-body">
+    <div class="qcard-body hidden" id="qcard-body-native-${fieldId}">
+      ${kind ? `<p class="muted qcard-native-hint">${I18n.t('form.editor.nativeFieldHint')}</p>` : ''}
       ${renderNativeField(fieldId, fl, NATIVE_PREVIEW_PARAMS)}
       ${kind || acceptable ? `<div class="qcard-footer">
         <div class="qcard-footer-left">${acceptBox}</div>
@@ -1957,25 +2226,42 @@ export async function setNativeAcceptFromUrl(fieldId, on, box) {
 // Asynchrone et volontairement posé APRÈS le rendu synchrone des questions (renderQuestionList) :
 // une section sans formulaire natif lié, ou un aller-retour réseau lent, ne doit jamais retarder
 // ni casser l'affichage des questions elles-mêmes (même tolérance que chaque carte individuelle).
+let nativeRun = 0;
 async function renderNativeFieldCards(list) {
-  if (state.currentLink?.vsId == null) return;
-  let rows = '';
+  const run = ++nativeRun;
+  const clear = () => list.querySelectorAll('.qcard-native').forEach(c => c.remove());
+  if (state.currentLink?.vsId == null) { clear(); return; }
+  const vsId = state.currentLink.vsId;
+  let fields = [];
   try {
     const form = await fetchNativeForm(state.currentLink.vsId, state.currentLink);
     setKnownNativeParams(Object.values(form.formFieldsById || {}).filter(fl => fl && (fl.options || {}).formAcceptFromUrl && isNativePrefillable(fl)).map(fl => fl.colId));
-    rows = layoutOrder(form)
+    fields = layoutOrder(form)
       .map(id => [id, form.formFieldsById[id]])
-      .filter(([, fl]) => fl && !(fl.options || {}).formIsHidden)
-      .map(([id, fl]) => nativeFieldCardHtml(id, fl))
-      .join('');
+      .filter(([, fl]) => fl && !(fl.options || {}).formIsHidden);
   } catch (e) {
     diag({ event: 'nativeFieldsPreview-failed', message: e.message });
+    if (run === nativeRun) clear();
     return;
   }
-  // La liste a pu être entièrement reconstruite (autre action pendant cet aller-retour réseau) :
-  // si #qlist n'est plus le conteneur qu'on a demandé à remplir, ne rien injecter dans du DOM périmé.
-  if (!rows || $('qlist') !== list) return;
-  list.insertAdjacentHTML('afterbegin', rows);
+  // La liste a pu être redessinée pendant cet aller-retour réseau : seule la dernière lecture demandée s'affiche (les champs
+  // natifs ne sont jamais posés deux fois, ni ceux d'un autre formulaire).
+  if (run !== nativeRun) return;
+  clear();
+  list.dataset.nativeOf = String(vsId);
+  list.insertAdjacentHTML('afterbegin', fields.map(([id, fl]) => nativeFieldCardHtml(id, fl)).join(''));
+  fields.forEach(([id, fl]) => {
+    const card = cardByKey(`native:${id}`);
+    const label = fl.question || fl.colId;
+    card.querySelector('.qcard-ico').innerHTML = (KINDS.find(k => k.id === nativeFieldKind(fl)) || KINDS[0]).icon;
+    card.querySelector('.qcard-title').textContent = label;
+    card.querySelector('.qcard-title').title = label;
+    card.querySelector('.qcard-req').classList.toggle('hidden', !(fl.options || {}).formRequired);
+  });
+  if (String(state.expandedId).startsWith('native:')) {
+    const open = cardByKey(state.expandedId);
+    if (open) markCardOpen(open, true); else state.expandedId = null;
+  }
   list.querySelectorAll('[data-native-customize]').forEach(btn => {
     btn.addEventListener('click', () => customizeNativeField(btn.dataset.nativeCustomize));
   });
@@ -2046,7 +2332,10 @@ export async function customizeNativeField(fieldId) {
 
     state.cfgQuestions = [...state.cfgQuestions, q];
     const persisted = await saveConfig(state.options.publicUrl, state.options.viewRef);
+    // « Personnaliser » ouvre la question qui remplace ce champ : elle est en bas de la liste, la personne vient de demander à la régler.
+    state.expandedId = q.id;
     renderQuestionList();
+    cardByKey(q.id)?.scrollIntoView({ block: 'nearest' });
     saveMsg(msg, persisted, I18n.t('form.editor.importedCount', { n: 1 }));
     if (persisted) setTimeout(() => { if (msg.isConnected) msg.textContent = ''; }, 1500);
   } catch (e) {
@@ -2089,7 +2378,7 @@ export async function resetQuestions() {
     state.cfgQuestions = [];
     state.expandedId = null;
     const persisted = await saveConfig(state.options.publicUrl, state.options.viewRef);
-    renderQuestionList();
+    renderQuestionList({ reset: true });
     saveMsg(msg, persisted, I18n.t('form.editor.questionsReset'));
   } catch (e) {
     msg.innerHTML = `<span class="err">${I18n.t('form.editor.genericError', { message: esc(e.message) })}</span>`;
@@ -2161,8 +2450,9 @@ export async function showConfig() {
         state.currentFormSection = { id: state.currentLink.vsId, viewRef: sections.parentId[idx], tableRef: sections.tableRef[idx] };
         state.mainTableIdCache = await tableIdOfRef(state.currentFormSection.tableRef);
         $('editor').classList.remove('hidden');
-        renderQuestionList();
+        renderQuestionList({ reset: true });
         if (!state.editorTabPicked) showEditorTab('questions');
+        if (state.expandedId) cardByKey(state.expandedId)?.scrollIntoView({ block: 'nearest' }); // retour de l'aperçu : la question qu'on réglait
         refreshLinkBanner();
       } else if (!linked) {
         $('step1').classList.remove('hidden'); // section disparue, jamais liée : on repart de l'écran de départ, pas d'un écran vide

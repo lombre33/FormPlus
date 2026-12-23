@@ -330,6 +330,15 @@ l'écriture, et quand Grist refuse encore (écriture simulée dans le cadre) la 
 enregistré » propose d'abandonner (annuler : `{ ferme: false }`). Joué sur l'ancien code, A, B, C, D, F et G sont rouges.
 Sur un document neuf il accepte lui-même la fenêtre d'accord « Créer la table FormPlus_Forms ».
 
+## La liste des questions (audit d'interface du 23 déc 2026)
+
+`e2e-question-list.js` (avec ou sans `FORMPLUS_CSP=1`, même banc, 25 s) joue l'éditeur dans un panneau de 700 × 400 : une ligne par
+question, une seule carte dépliée, « Ajouter une question » toujours à l'écran. Il mesure l'écran **et** le document : ajouter deux
+questions de suite, laisser une question incomplète (repliée, « À compléter », jamais perdue), replier juste après une frappe,
+flèches et glisser-déposer, dupliquer, annuler une carte vierge, supprimer (la question ne revient plus dans le document : avant,
+le champ quitté par la suppression la réenregistrait), clavier, retour de l'aperçu sur la question ouverte.
+Dans les autres essais, une question se modifie donc en ouvrant d'abord sa ligne.
+
 ## Préremplir des réponses par l'adresse (4 déc 2026)
 
 `e2e-prefill.js` (avec ou sans `FORMPLUS_CSP=1`, même banc) joue la demande d'Antoine de bout en bout : parcours guidé
@@ -533,6 +542,7 @@ tester la suite du transport 1 en anonyme.
 - `e2e-test-mode.js` — mode test du concepteur : « obligatoire » ne le bloque pas dans Grist, bloque toujours un visiteur (voir plus haut).
 - `e2e-prefill.js` — préremplir des réponses par l'adresse : cases de l'éditeur, générateur de lien, visiteur anonyme, cas limites (voir plus haut).
 - `e2e-autosave.js` — « toujours enregistré » : la frappe s'écrit sans quitter le champ, `fermer` de GFS écrit d'abord (voir plus haut).
+- `e2e-question-list.js` — la liste des questions repliées : ajouter, replier, déplacer, dupliquer, supprimer (voir plus haut).
 - `e2e-draft-reload.js` — le brouillon du panneau d'un modèle chez GFS et le bouton « Recharger la page » (voir plus haut).
 - `modeles-captures.js` — les vignettes des modèles (voir plus haut).
 - `start-grist-test.sh` — le script de démarrage.

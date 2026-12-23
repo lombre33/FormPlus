@@ -775,6 +775,11 @@ export async function renderFill({ fragmentLink = fragmentFormLink, prefillParam
   state.canEdit = await probeCanEdit(state.options?.vsId ?? link.vsId);
   diag({ event: 'canEdit', canEdit: state.canEdit });
   $('fill-toolbar').classList.toggle('hidden', !state.canEdit);
+  // Le concepteur a une seule rangée d'outils (mode test, thème, « Configuration ») ; le visiteur, qui n'a pas cette barre, garde
+  // le bouton du thème à sa place. C'est le même bouton, déplacé : son écouteur et son icône le suivent.
+  $('fill').classList.toggle('designer', state.canEdit === true);
+  if (state.canEdit) $('edit').before($('themeToggle')); else $('theme-row').append($('themeToggle'));
+  $('theme-row').classList.toggle('hidden', state.canEdit === true);
   // Mode test : un visiteur ne l'a jamais ; le concepteur l'a par défaut (sauf mode interne, voir testSkipDefault),
   // et son choix, une fois fait, survit aux réaffichages (retour de la configuration).
   if (!state.canEdit) state.testSkipRequired = false;

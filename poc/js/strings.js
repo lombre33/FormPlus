@@ -53,10 +53,6 @@ export const STRINGS = {
   'form.tabs.questions': { fr: 'Questions', en: 'Questions' },
   'form.tabs.responses': { fr: 'Réponses', en: 'Responses' },
   'form.tabs.settings': { fr: 'Paramètres', en: 'Settings' },
-  'form.questions.hint': {
-    fr: 'Les champs du formulaire natif apparaissent aussi ici (bordure en pointillés) : cliquez « Personnaliser ce champ » pour les régler comme une question.',
-    en: 'The native form\'s fields appear here too (dashed border): click "Customize this field" to configure them like a question.',
-  },
   'form.questions.empty': { fr: 'Aucune question supplémentaire pour l\'instant.', en: 'No additional question yet.' },
 
   // ───────────────────────── widget.html : Paramètres, adresse ─────────────────────────
@@ -419,6 +415,11 @@ export const STRINGS = {
   'form.editor.moveUp': { fr: 'Monter', en: 'Move up' },
   'form.editor.moveDown': { fr: 'Descendre', en: 'Move down' },
   'form.editor.newQuestionFlag': { fr: 'Nouvelle question', en: 'New question' },
+  'form.editor.foldCard': { fr: 'Replier', en: 'Collapse' },
+  'form.editor.requiredFlag': { fr: 'Obligatoire', en: 'Required' },
+  'form.editor.conditionFlag': { fr: 'Affichée sous condition', en: 'Shown on a condition' },
+  'form.editor.incompleteFlag': { fr: 'À compléter', en: 'Incomplete' },
+  'form.editor.notSavedFlag': { fr: 'Pas enregistrée', en: 'Not saved' },
 
   // Corps de carte : champs
   'form.editor.labelFieldSr': { fr: 'Intitulé', en: 'Label' },
@@ -537,6 +538,10 @@ export const STRINGS = {
 
   // Personnalisation d'un champ natif (fusion visuelle, jalon J2) / réinitialisation
   'form.editor.nativeFieldTag': { fr: 'Champ natif', en: 'Native field' },
+  'form.editor.nativeFieldHint': {
+    fr: 'Ce champ vient du formulaire de Grist. « Personnaliser ce champ » permet de le régler comme une question.',
+    en: 'This field comes from the Grist form. "Customize this field" lets you configure it like a question.',
+  },
   'form.editor.customizeNativeFieldBtn': { fr: 'Personnaliser ce champ', en: 'Customize this field' },
   'form.editor.skipRefNotFound': { fr: 'Référence (introuvable)', en: 'Reference (not found)' },
   'form.editor.skipRefTableNotFound': { fr: 'Référence (table introuvable)', en: 'Reference (table not found)' },

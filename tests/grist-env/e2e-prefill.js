@@ -121,6 +121,7 @@ const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let
   const wr = await widget();
   await wr.locator('#editor:visible').waitFor({ timeout: 30000 });
   await page.waitForTimeout(1500);
+  await wr.locator('.qcard-native .qcard-toggle').first().click({ timeout: 20000 }); // les champs natifs, comme les questions, s'ouvrent repliés
   await wr.locator('.qcard-native [data-native-accept]').first().waitFor({ timeout: 20000 });
   w = wr;
   const nativeBoxes = w.locator('.qcard-native [data-native-accept]');
@@ -158,7 +159,8 @@ const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let
   await addQuestion('Votre ville');
   await addQuestion('Statut', { kind: 'select', choices: 'Nouveau\nConnu' });
   await addQuestion('Source', { hidden: true });
-  const paramNames = await w.locator('.qf-url-param:visible').evaluateAll((els) => els.map((e) => e.value));
+  const saved0 = ((await api('GET', '/tables/FormPlus_Forms/records')).records || [])[0];
+  const paramNames = JSON.parse(saved0.fields.Definition).questions.map((q) => q.urlParam); // une seule carte ouverte à la fois : les noms se lisent dans le document
   check('chaque question a reçu un nom de paramètre d’après son libellé', JSON.stringify(paramNames) === JSON.stringify(['votre_ville', 'statut', 'source']), JSON.stringify(paramNames));
   await w.locator('body').screenshot({ path: path.join(SHOTS, '2-questions-ouvertes-au-lien.png'), fullPage: true });
   await w.click('[data-etab="settings"]');
@@ -246,6 +248,7 @@ const get = (url) => new Promise((resolve, reject) => http.get(url, (r) => { let
   await v.close();
   // 5e. Un champ natif dont la case est décochée ne se remplit plus, même si l'adresse le demande.
   await w.click('[data-etab="questions"]');
+  await w.locator('.qcard-native .qcard-toggle').first().click();
   await w.locator('.qcard-native [data-native-accept]').first().uncheck();
   await page.waitForTimeout(1500);
   check('décocher retire l’option du champ de la copie', !(await fieldOpts())?.formAcceptFromUrl, JSON.stringify(await fieldOpts()));

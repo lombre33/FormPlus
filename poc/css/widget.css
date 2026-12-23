@@ -32,9 +32,13 @@
   */
   .wrap {
     max-width: 640px; margin: 0 auto;
-    padding: calc(20px + var(--gfs-bar-top, 0px)) calc(16px + var(--gfs-bar-right, 0px)) calc(60px + var(--gfs-bar-bottom, 0px)) calc(16px + var(--gfs-bar-left, 0px));
+    padding: calc(8px + var(--gfs-bar-top, 0px)) calc(16px + var(--gfs-bar-right, 0px)) calc(60px + var(--gfs-bar-bottom, 0px)) calc(16px + var(--gfs-bar-left, 0px));
   }
   .card { background: var(--surface); border: var(--bw, 1px) solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-panel, var(--shadow-card)); padding: 20px; margin-bottom: 14px; }
+  /* Écrans du concepteur : la place va au contenu (audit d'interface du 23 déc 2026). Le visiteur garde la marge haute d'origine. */
+  #config > .card { padding: 12px 20px 16px; }
+  #config > #editor { padding: 8px 16px 16px; }
+  #fill:not(.designer) { padding-top: 12px; }
   h1, h2, h3 { font-family: var(--font-head, inherit); font-weight: var(--fw-head, 700); letter-spacing: var(--ls-head, normal); text-transform: var(--tt-head, none); }
   h1 { font-size: 1.25rem; margin: 0 0 4px; }
   h2 { font-size: 1rem; margin: 0 0 6px; }
@@ -89,8 +93,9 @@
   /* Modèle de départ (consigne GFS 033, config-editor.js showModelPanel) : ce que GFS ouvre depuis « Nouveau >
      Depuis un modèle ». Que des jetons du kit ; la liste des questions se lit, elle ne s'édite pas ici. */
   .model-badge { display: inline-block; margin: 0 0 6px; padding: 2px 10px; border-radius: 99px; background: var(--accent-soft); border: var(--bw, 1px) solid var(--accent-soft-border); color: var(--accent-ink); font-size: .78rem; font-weight: 600; }
-  .model-sub { margin: 14px 0 6px; font-size: .95rem; }
-  .model-list { list-style: none; margin: 0 0 14px; padding: 0; border: var(--bw, 1px) solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .model-questions { margin: 0 0 8px; }
+  .model-questions summary { padding: 4px 0; color: var(--text); font-size: .9rem; font-weight: 600; }
+  .model-list { list-style: none; margin: 4px 0 8px; padding: 0; border: var(--bw, 1px) solid var(--border); border-radius: var(--radius); overflow: hidden; }
   .model-list li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-top: var(--bw, 1px) solid var(--border); background: var(--surface); }
   .model-list li:first-child { border-top: 0; }
   .model-list .model-section { background: var(--surface-sunken); font-weight: 600; font-size: .85rem; }
@@ -98,13 +103,18 @@
   .model-q-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .model-q-kind { flex: none; font-size: .8rem; }
 
+  /* Le bouton principal d'un panneau plus haut que l'écran : posé en bas, sur un fond qui cache ce qui passe dessous. */
+  .sticky-bar { position: sticky; bottom: var(--gfs-bar-bottom, 0px); z-index: 5; display: flex; align-items: center; gap: 12px; padding: 8px 0; background: var(--surface); }
+  .sticky-bar p { margin: 0; }
+
   /* Guide de publication (publish-guide.js) : 3 étapes, une seule ouverte à la fois. Que des jetons
      du kit : l'accent pour l'étape en cours, le vert pour ce qui est fait, des gris pour la suite. */
   .guide-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-  .guide-progress { height: 5px; background: var(--surface-sunken); border-radius: 99px; overflow: hidden; margin: 6px 0 14px; }
+  .guide-progress { height: 5px; background: var(--surface-sunken); border-radius: 99px; overflow: hidden; margin: 4px 0 8px; }
   .guide-progress i { display: block; height: 100%; background: var(--accent-solid); transition: width .35s ease; }
-  .guide-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .guide-step { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 10px 12px; border: var(--bw, 1px) solid var(--border); border-radius: var(--radius); }
+  .guide-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .guide-step { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 4px 12px; border: var(--bw, 1px) solid var(--border); border-radius: var(--radius); }
+  .guide-step.active { padding: 8px 12px 10px; }
   .guide-step.future { opacity: .65; }
   .guide-step.active { border-color: var(--accent-soft-border); background: var(--accent-soft); }
   .guide-step.done { border-color: var(--good-soft-border); background: var(--good-soft); }
@@ -116,6 +126,8 @@
   .guide-body { grid-column: 2; margin-top: 8px; display: flex; flex-direction: column; gap: 10px; }
   .guide-body p { margin: 0; }
   .guide-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  /* Le geste de l'étape en cours reste à l'écran, même quand ce qu'elle explique est plus long que le panneau. */
+  .guide-main { position: sticky; bottom: var(--gfs-bar-bottom, 0px); z-index: 5; margin: -4px 0; padding: 4px 0; background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); }
   .guide-same { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: var(--bw, 1px) solid var(--border); border-radius: var(--radius-sm, 7px); background: var(--surface); font-size: .88rem; cursor: pointer; }
   .guide-same input { margin: 3px 0 0; flex: none; }
   .guide-same span { color: var(--text-muted); }
@@ -136,6 +148,11 @@
   /* Bandeau de rappel en haut de l'éditeur (formulaire pas publié / lien pas collé) et note d'aperçu. */
   .nolink-banner { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; border: var(--bw, 1px) solid var(--accent-soft-border); background: var(--accent-soft); border-radius: var(--radius); }
   .start-draft-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+  /* Le bandeau de l'éditeur tient sur une ligne ; ceux de l'écran de départ (brouillon, notice) gardent leur texte entier. */
+  #nolink-banner { gap: 4px 12px; margin: 0 0 6px; padding: 4px 6px 4px 12px; }
+  #nolink-banner .nolink-text { flex: 1 1 auto; }
+  #nolink-banner .primary { padding: 3px 12px; font-size: .88rem; }
+  #nolink-banner.ok { padding: 6px 12px; }
   .nolink-banner.ok { border-color: var(--good-soft-border); background: var(--good-soft); }
   .nolink-text { flex: 1 1 280px; min-width: 0; font-size: .9rem; line-height: 1.4; }
   .pv-preview-note { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border: var(--bw, 1px) solid var(--accent-soft-border); background: var(--accent-soft); border-radius: var(--radius); font-size: .88rem; }
@@ -152,8 +169,9 @@
   .guide-bar i { font-style: normal; color: var(--text-muted); }
 
   /* Onglets de l'éditeur (Questions / Réponses / Paramètres) */
-  .tabbar { display: flex; gap: 4px; margin: -4px -4px 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .tabbar { display: flex; gap: 4px; margin: 0 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
   .tabbtn { flex: 1; padding: 9px 10px; border-radius: var(--radius-btn, 8px); border: var(--bw, 1px) solid transparent; background: transparent; color: var(--text-muted); font-weight: 600; font-size: .88rem; }
+  @media (max-width: 360px) { .tabbtn { padding: 9px 4px; font-size: .82rem; } }
   .tabbtn:hover { background: var(--bg); }
   .tabbtn.active { background: var(--accent-soft); color: var(--accent-ink); }
   .tabpanel h3 { margin: 0 0 6px; }
@@ -191,32 +209,62 @@
   .qtype-opt:hover { background: var(--bg); }
   .qtype-opt.active { background: var(--accent-soft); color: var(--accent-ink); }
 
-  /* Liste et cartes de questions : édition directe, toujours "ouvertes" (plus d'accordéon) —
-     chaque carte est stylée pour ressembler à ce que verra le répondant (voir ".pv-q" plus bas),
-     avec son titre et sa description modifiables sur place, sans bouton Enregistrer. Réglages
-     secondaires (type, obligatoire, destination) volontairement compacts : c'est ce que la
-     maquette montrait et que la première version de cette refonte avait perdu de vue. */
+  /* Liste des questions : une ligne par question (titre, obligatoire, type), une seule carte dépliée à la fois
+     (config-editor.js, openCard/foldCard). La carte dépliée ressemble à ce que verra le répondant (voir ".pv-q" plus bas) :
+     titre et description modifiables sur place, sans bouton Enregistrer, réglages secondaires compacts. */
   .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-  #qlist { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-  .qcard { position: relative; border: var(--bw, 1px) solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 12px 14px 8px; transition: border-color .12s; }
-  .qcard:focus-within { border-color: var(--accent); }
-  .qcard-toolbar { display: flex; align-items: center; gap: 4px; margin: -6px -6px 4px; opacity: 0; transition: opacity .12s; }
-  .qcard:hover .qcard-toolbar, .qcard:focus-within .qcard-toolbar { opacity: 1; }
-  .qcard-new-flag { display: flex; align-items: center; gap: 6px; color: var(--accent-ink); font-family: var(--font-label, inherit); font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: var(--ls-label, .04em); opacity: 1; }
-  .qcard-new-flag svg { width: 13px; height: 13px; }
-  .qcard-order { display: flex; gap: 2px; flex-shrink: 0; margin-left: auto; }
+  #qlist { display: flex; flex-direction: column; gap: 4px; }
+  .qcard { position: relative; border: var(--bw, 1px) solid var(--border); border-radius: var(--radius); background: var(--surface); transition: border-color .12s; scroll-margin: calc(8px + var(--gfs-bar-top, 0px)) 0 calc(60px + var(--gfs-bar-bottom, 0px)); }
+  .qcard:hover { border-color: var(--border-strong); }
+  .qcard:focus-within, .qcard.open { border-color: var(--accent); }
+  /* Le bouton « Ajouter une question » reste posé en bas de l'écran : un champ atteint au clavier ne doit pas finir dessous. */
+  .qcard :is(input, textarea, select, button) { scroll-margin-bottom: calc(60px + var(--gfs-bar-bottom, 0px)); }
+  .qcard-head { display: flex; align-items: center; gap: 2px; padding: 0 2px; }
+  .qcard-toggle { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; min-height: 34px; padding: 0 8px 0 4px; border: 0; background: none; font-weight: 400; text-align: left; }
+  .qcard-toggle:hover { background: none; }
+  .qcard-toggle svg { pointer-events: none; }
+  .qcard-ico { display: flex; flex: none; color: var(--text-muted); }
+  .qcard-ico svg { width: 16px; height: 16px; }
+  .qcard-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: .92rem; }
+  .qcard-req { display: flex; flex: none; color: var(--accent-ink); }
+  .qcard-req svg { width: 13px; height: 13px; fill: currentColor; }
+  .qcard-cond { display: flex; flex: none; color: var(--text-muted); }
+  .qcard-cond svg { width: 14px; height: 14px; }
+  .qcard-flag { flex: none; padding: 1px 8px; border-radius: var(--radius-pill, 999px); background: var(--danger-soft); color: var(--danger-ink); font-size: .75rem; font-weight: 600; }
+  .qcard-kind { flex: none; margin-left: auto; color: var(--text-muted); font-size: .82rem; }
+  .qcard-fold { display: none; margin-left: auto; color: var(--text-muted); font-size: .82rem; }
+  .qcard-chevron { display: flex; flex: none; color: var(--text-muted); }
+  .qcard-chevron svg { width: 14px; height: 14px; }
+  .qcard-order { display: none; gap: 2px; flex: none; }
   .qcard-order .icon-btn { width: 26px; height: 26px; }
-  .qcard-body { display: flex; flex-direction: column; }
+  .qcard-new-flag { display: none; align-items: center; gap: 6px; padding-left: 8px; color: var(--accent-ink); font-family: var(--font-label, inherit); font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: var(--ls-label, .04em); }
+  .qcard-new-flag svg { width: 13px; height: 13px; }
+  .qcard-body { display: flex; flex-direction: column; padding: 0 14px 8px; }
+  /* Dépliée : le titre s'écrit juste en dessous, la ligne ne le répète pas (il reste lu par un lecteur d'écran). */
+  .qcard.open .qcard-toggle { flex: 0 0 auto; margin-left: auto; padding-right: 8px; border-radius: var(--radius-btn, 7px); }
+  .qcard.open .qcard-toggle:hover { background: var(--bg); }
+  .qcard.open :is(.qcard-ico, .qcard-req, .qcard-cond, .qcard-kind) { display: none; }
+  .qcard.open .qcard-title { position: absolute; width: 1px; height: 1px; margin: -1px; clip: rect(0, 0, 0, 0); }
+  .qcard.open .qcard-fold { display: block; }
+  .qcard.open .qcard-chevron { transform: rotate(180deg); }
+  .qcard.open:not(.qcard-new) .qcard-order { display: flex; }
+  .qcard-new .qgrip { display: none; }
+  .qcard-new.open .qcard-new-flag { display: flex; }
+  /* Ajouter une question : toujours à l'écran, sur un fond qui cache les lignes passant dessous. */
+  .qadd-bar { position: sticky; bottom: var(--gfs-bar-bottom, 0px); z-index: 5; margin: 0 0 4px; padding: 8px 0; background: var(--surface); }
 
   /* Champ natif pas encore personnalisé (jalon J2) : même liste #qlist que les questions, son
      contrôle natif réel (voir renderNativeField, respond.js) rendu tel quel dans .qcard-body —
-     seuls la bordure en pointillés et le tag le distinguent d'une vraie question FormPlus. Le tag
-     réutilise .qcard-toolbar pour l'alignement mais reste visible en permanence (pas de
-     survol requis, contrairement à la poignée de glisser-déposer des questions). */
+     seuls la bordure en pointillés et le tag le distinguent d'une vraie question FormPlus. */
   .qcard-native { border-style: dashed; border-color: var(--border-strong); }
-  .qcard-native .qcard-toolbar { opacity: 1; margin: -6px -6px 2px; }
-  .qcard-native-tag { display: flex; align-items: center; gap: 5px; color: var(--text-muted); font-family: var(--font-label, inherit); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: var(--ls-label, .03em); }
+  .qcard-native .qcard-toggle { padding-left: 28px; }
+  .qcard-native.open .qcard-toggle { flex: 1 1 auto; padding-left: 8px; }
+  .qcard-native-tag { display: flex; align-items: center; gap: 5px; flex: none; margin-left: auto; color: var(--text-muted); font-family: var(--font-label, inherit); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: var(--ls-label, .03em); }
   .qcard-native-tag svg { width: 13px; height: 13px; flex-shrink: 0; }
+  .qcard-native.open .qcard-native-tag { margin-left: 0; }
+  .qcard-native-hint { margin: 0 0 8px; }
+  /* Panneau étroit : l'icône dit déjà le type, la place va au titre. */
+  @media (max-width: 460px) { .qcard:not(.open) .qcard-kind, .qcard:not(.open) .qcard-native-tag span { display: none; } .qcard-chevron { margin-left: auto; } }
   .qtitle-row { display: flex; align-items: flex-start; gap: 4px; }
   .qtitle-row .qf-label { flex: 1; min-width: 0; }
   .qf-label { border: none; background: none; padding: 4px 2px; font-size: 1rem; font-weight: 600; }
@@ -299,6 +347,10 @@
 
   /* Théme du répondant (clair/sombre, indépendant du réglage du concepteur) */
   .theme-row { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+  /* Une seule rangée d'outils au-dessus de l'aperçu du concepteur */
+  #fill-toolbar { gap: 6px; margin-bottom: 6px; }
+  #fill-toolbar .toolbar-toggle { margin: 0 auto 0 0; }
+  #fill-toolbar #edit { min-height: 30px; padding: 3px 12px; font-size: .86rem; }
 
   /* Barre de progression */
   #progress { margin-bottom: 10px; }
@@ -325,7 +377,7 @@
   .qcard-footer-left { display: flex; gap: 2px; }
   .qcard-footer-right { display: flex; gap: 8px; }
   .empty-hint { color: var(--text-muted); font-size: .9rem; padding: 4px 0 12px; }
-  .add-question-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-weight: 600; }
+  .add-question-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-weight: 600; }
   .add-question-btn:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
 
   /* Rendu répondant */
@@ -409,7 +461,7 @@
   .pv-sign-clear { margin-top: 6px; }
 
   /* Pages (saut d'étape conditionnel) */
-  .pv-page-indicator { text-align: center; margin: -8px 0 14px; }
+  .pv-page-indicator { text-align: center; margin: 6px 0 10px; }
   .pv-pager-nav { display: flex; gap: 8px; }
 
   /* Lieu sur carte */

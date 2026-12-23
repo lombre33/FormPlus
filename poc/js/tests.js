@@ -12,7 +12,7 @@ import { applyExtraPrefill, singleValueOf, isAnswered, renderExtraQuestion, rend
 import {
   questionSummary, conditionSourceCandidates, renderCardBody, saveQuestionFromCard,
   customizeNativeField, resetQuestions, createEmptyForm, populateFormPicker, generate, saveConfig,
-  renderQuestionList, showEditorTab, showConfig, loadResponsesSummary, setScratchMode, showStartView,
+  renderQuestionList, moveQuestion, showEditorTab, showConfig, loadResponsesSummary, setScratchMode, showStartView,
   refreshLinkBanner, showModelPanel, showStartNotice, fillAppearanceFields, setNativeAcceptFromUrl, restoreModelDraft, renderModelDraftNotice,
 } from './config-editor.js';
 import {
@@ -1975,6 +1975,127 @@ export async function runTests() {
     assertEqual('un seul champ démasqué (le champ importé, pas le manuel)', unhideActions.length, 1);
     assertEqual('cible bien la ligne 10 (importedFrom), pas la 11', unhideActions[0][0][2], 10);
     assertEqual('la configuration est aussi sauvegardée (ligne FormPlus_Forms)', calls.some(a => a[0][1] === FORMS_TABLE), true);
+  });
+
+  await group('liste des questions : une ligne par question, une seule carte dépliée, rien ne se perd en repliant (audit du 23 déc)', async () => {
+    const jusqua = async (fn) => { for (let i = 0; i < 100 && !fn(); i++) await new Promise(r => setTimeout(r, 5)); return !!fn(); };
+    const carte = (id) => $('qlist').querySelector(`.qcard[data-id="${id}"]`);
+    const bouton = (id) => carte(id).querySelector('.qcard-toggle');
+    const visible = (id, sel) => !carte(id).querySelector(sel).classList.contains('hidden');
+    const ouvertes = () => [...$('qlist').querySelectorAll('.qcard.open')].map(c => c.dataset.id);
+    const doc = () => {
+      state.currentLink = null;
+      state.currentFormSection = { id: 1, viewRef: 1, tableRef: 1 };
+      state.mainTableIdCache = 'Main';
+      state.options = { publicUrl: null, viewRef: 1, vsId: 1, questions: [] };
+      state.expandedId = null;
+      state.cfgQuestions = [
+        { id: 'l1', kind: 'text', label: 'Votre nom', required: true, writeTable: 'Main', writeCol: 'nom', condition: null },
+        { id: 'l2', kind: 'select', label: 'Couleur', choices: ['Rouge', 'Bleu'], displayMode: 'dropdown', writeTable: 'Main', writeCol: 'couleur', condition: { mode: 'all', rules: [{ questionId: 'l1', op: 'equals', value: 'Zoé' }] } },
+        { id: 'l3', kind: 'section', label: 'Suite', description: '', condition: null },
+      ];
+      window.grist = makeGristStub({
+        listTables: ['Main'],
+        fetchTable: (t) => {
+          if (t === '_grist_Tables') return { id: [1], tableId: ['Main'] };
+          if (t === '_grist_Tables_column') return { id: [1, 2], parentId: [1, 1], colId: ['nom', 'couleur'], type: ['Text', 'Choice'], visibleCol: [0, 0] };
+          return { id: [] };
+        },
+      }).grist;
+      renderQuestionList({ reset: true });
+    };
+    doc();
+    assertEqual('trois lignes, aucune dépliée', [$('qlist').children.length, ouvertes().length], [3, 0]);
+    assertEqual('aucun formulaire de réglages construit d’avance', $('qlist').querySelectorAll('.qcard-body > *').length, 0);
+    assertEqual('la ligne dit le titre et le type', [bouton('l2').querySelector('.qcard-title').textContent, bouton('l2').querySelector('.qcard-kind').textContent], ['Couleur', I18n.t('form.editor.kind.select')]);
+    assertEqual('« Obligatoire » seulement où il faut', [visible('l1', '.qcard-req'), visible('l2', '.qcard-req')], [true, false]);
+    assertEqual('la condition se voit sur la ligne', [visible('l1', '.qcard-cond'), visible('l2', '.qcard-cond')], [false, true]);
+    assertEqual('flèches éteintes aux deux bouts', [carte('l1').querySelector('[data-move="up"]').disabled, carte('l1').querySelector('[data-move="down"]').disabled, carte('l3').querySelector('[data-move="down"]').disabled], [true, false, true]);
+
+    bouton('l1').click();
+    assert('un clic déplie, et le dit (aria-expanded)', carte('l1').classList.contains('open') && bouton('l1').getAttribute('aria-expanded') === 'true');
+    assert('le bouton désigne le formulaire qu’il ouvre', !!document.getElementById(bouton('l1').getAttribute('aria-controls')));
+    assert('le formulaire se construit à l’ouverture', await jusqua(() => carte('l1').querySelector('.qf-label')?.value === 'Votre nom' && carte('l1').querySelector('.qcard-body')._saveNow));
+    bouton('l2').click();
+    assertEqual('en déplier une autre replie la première', ouvertes(), ['l2']);
+    assert('…et rend son formulaire', await jusqua(() => !carte('l1').querySelector('.qcard-body').firstChild));
+
+    // Une question dont on vide les options ne peut pas s'enregistrer : la saisie reste dans la carte repliée, la ligne le dit.
+    assert('la deuxième est prête', await jusqua(() => carte('l2').querySelector('.qcard-body')._saveNow));
+    const corps = carte('l2').querySelector('.qcard-body');
+    corps.querySelector('.qf-choices').value = '';
+    corps._saveNow();
+    bouton('l2').click();
+    assert('repliée incomplète : « À compléter » sur la ligne', await jusqua(() => visible('l2', '.qcard-flag')) && carte('l2').querySelector('.qcard-flag').textContent === I18n.t('form.editor.incompleteFlag'));
+    assertEqual('…la question enregistrée n’a pas changé', state.cfgQuestions[1].choices, ['Rouge', 'Bleu']);
+    renderQuestionList();
+    assert('…un redessin de la liste garde sa carte, avec la saisie', carte('l2').querySelector('.qcard-body') === corps && corps.querySelector('.qf-choices').value === '');
+    bouton('l2').click();
+    corps.querySelector('.qf-choices').value = 'Vert';
+    await corps._autoSave();
+    assertEqual('complétée : enregistrée', state.cfgQuestions[1].choices, ['Vert']);
+    assertEqual('Grist n’a rien gardé (pas de table des formulaires ici) : la ligne le dit aussi', [visible('l2', '.qcard-flag'), carte('l2').querySelector('.qcard-flag').textContent], [true, I18n.t('form.editor.notSavedFlag')]);
+
+    // Ordre : les cartes changent de place sans être refaites.
+    const c1 = carte('l1');
+    await moveQuestion('l1', 'down');
+    assertEqual('« Descendre » change l’ordre des questions et celui de l’écran', [state.cfgQuestions.map(q => q.id), [...$('qlist').children].map(c => c.dataset.id)], [['l2', 'l1', 'l3'], ['l2', 'l1', 'l3']]);
+    assert('…avec la même carte', carte('l1') === c1);
+
+    // Supprimer : retirer une carte qui a le focus déclenche son focusout ; elle ne doit pas se réenregistrer.
+    bouton('l1').click();
+    assert('la carte à supprimer est prête', await jusqua(() => carte('l1').querySelector('.qcard-body')._saveNow));
+    const del = carte('l1').querySelector('[data-del]');
+    del.focus();
+    const corps1 = carte('l1').querySelector('.qcard-body');
+    corps1._gone = true; state.cfgQuestions = state.cfgQuestions.filter(q => q.id !== 'l1'); state.expandedId = null;
+    renderQuestionList();
+    corps1._saveNow(); await corps1._settled();
+    assertEqual('une carte partie n’écrit plus rien', state.cfgQuestions.map(q => q.id), ['l2', 'l3']);
+
+    // « Annuler » d'une carte vierge
+    $('qadd').click();
+    assert('« Ajouter une question » ouvre une carte vierge en bas', await jusqua(() => carte('__new__')?.querySelector('.qcard-body')._saveNow) && $('qlist').lastElementChild === carte('__new__') && ouvertes()[0] === '__new__');
+    $('qadd').click();
+    await new Promise(r => setTimeout(r, 20));
+    assertEqual('…encore un clic sans rien y avoir mis : la même ressert', $('qlist').querySelectorAll('.qcard-new').length, 1);
+    bouton('l2').click();
+    await new Promise(r => setTimeout(r, 20));
+    assertEqual('…quittée sans y avoir touché : elle s’en va, sans rien créer', [$('qlist').querySelectorAll('.qcard-new').length, state.cfgQuestions.length], [0, 2]);
+    $('qadd').click();
+    await jusqua(() => carte('__new__')?.querySelector('.qcard-body')._saveNow);
+    carte('__new__').querySelector('.qcard-footer .qf-cancel').click();
+    await new Promise(r => setTimeout(r, 20));
+    assertEqual('« Annuler » la retire et ne crée rien', [!!carte('__new__'), state.cfgQuestions.length, state.expandedId], [false, 2, null]);
+
+    // Une question neuve : sa carte vierge devient la sienne et reste ouverte.
+    $('qadd').click();
+    await jusqua(() => carte('__new__')?.querySelector('.qcard-body')._saveNow);
+    const neuve = carte('__new__');
+    neuve.querySelector('.qf-label').value = 'Autre chose';
+    neuve.querySelector('.qtype-opt[data-kind="section"]').click();
+    document.activeElement?.blur?.();
+    await neuve.querySelector('.qcard-body')._autoSave();
+    assertEqual('créée une fois', state.cfgQuestions.filter(q => q.label === 'Autre chose').length, 1);
+    assertEqual('la même carte porte maintenant son identifiant, ouverte', [neuve.dataset.id, ouvertes()], [state.cfgQuestions[2].id, [state.cfgQuestions[2].id]]);
+    assert('…avec « Supprimer » à la place d’« Annuler »', await jusqua(() => !!neuve.querySelector('[data-del]')));
+
+    // Deux ajouts de suite : la seconde carte vierge n'attend pas l'enregistrement de la première, et une première incomplète reste là.
+    $('qadd').click();
+    await jusqua(() => carte('__new__')?.querySelector('.qcard-body')._saveNow);
+    const incomplete = carte('__new__');
+    incomplete.querySelector('.qtype-opt[data-kind="select"]').click();
+    incomplete.querySelector('.qf-label').value = 'Sans option';
+    $('qadd').click();
+    assert('la seconde s’ouvre tout de suite', !!carte('__new__') && carte('__new__') !== incomplete && ouvertes()[0] === '__new__');
+    await jusqua(() => !incomplete.querySelector('.qcard-flag').classList.contains('hidden'));
+    assertEqual('la première se replie, avec son titre et « À compléter »', [incomplete.querySelector('.qcard-title').textContent, incomplete.querySelector('.qcard-flag').textContent, incomplete.classList.contains('open')], ['Sans option', I18n.t('form.editor.incompleteFlag'), false]);
+    assertEqual('…rien n’est créé pour elle', state.cfgQuestions.some(q => q.label === 'Sans option'), false);
+    assertEqual('…et aucun identifiant n’est en double dans la page', [...$('qlist').querySelectorAll('[id]')].map(e => e.id).filter((id, i, all) => all.indexOf(id) !== i), []);
+
+    state.cfgQuestions = [];
+    renderQuestionList({ reset: true });
+    assertEqual('liste vide : dite', $('qlist-empty').classList.contains('hidden'), false);
   });
 
   await group('renderQuestionList : fusion visuelle des champs natifs non importés dans #qlist (jalon J2)', async () => {

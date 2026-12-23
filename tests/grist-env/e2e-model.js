@@ -142,6 +142,8 @@ async function loadModel(id) {
   let w = await openWidget({ opening: opening(MODEL) });
   check('A. le panneau du modèle s’affiche à l’ouverture', await visible(w, '#start-panel-model'));
   check('A. …les choix de départ et l’éditeur sont cachés', !(await visible(w, '#start-choices')) && !(await visible(w, '#editor')));
+  check('A. …« Créer ce formulaire » est à l’écran sans défiler', await w.evaluate(() => { const r = document.getElementById('modelCreate').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+  await w.click('#start-panel-model .model-questions summary'); // la liste des questions s'ouvre d'un clic
   const panelText = await w.locator('#start-panel-model').innerText();
   check('A. …il dit le nom du modèle et liste ses questions', panelText.includes(T(model.nom)) && model.questions.every((q) => panelText.includes(T(q.label))), panelText.slice(0, 200));
   check('A. …il propose le nom de la table des réponses', (await w.inputValue('#modelTable')) === T(model.table));
