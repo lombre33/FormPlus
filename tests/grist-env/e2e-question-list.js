@@ -6,7 +6,7 @@
 //      B. une question neuve incomplète (liste sans option) se replie sans se perdre, la ligne dit « À compléter » ;
 //      C. une seule carte ouverte, la ligne cliquée reste sous le pointeur ; D. replier juste après une frappe l'écrit ;
 //      E. les flèches et le glisser-déposer changent l'ordre dans le document, le focus reste ; F. la condition se voit sur la ligne ;
-//      G. « Dupliquer » prend la dernière frappe ; H. « Annuler » retire la carte vierge et ne crée rien ; K. une question supprimée l'est aussi dans le document ; I. clavier ; J. retour de l'aperçu sur la question ouverte.
+//      G. « Dupliquer » prend la dernière frappe ; H. « Annuler » retire la carte vierge et ne crée rien ; K. une question supprimée l'est aussi dans le document ; L. la liste des types dit les 19 noms, un grisé dit sa raison ; I. clavier ; J. retour de l'aperçu sur la question ouverte.
 //
 // Usage : tests/grist-env/start-grist-test.sh   (une fois, démarre Grist et sert le widget)
 //         NODE_PATH=$(npm root -g) node tests/grist-env/e2e-question-list.js [dossier_captures]
@@ -248,6 +248,28 @@ const definition = async () => {
   if (await confirmDel.count()) await confirmDel.click();
   await page.waitForTimeout(1500);
   check('K. la question supprimée ne revient pas dans le document (Chrome : retirer une carte qui a le focus l’enregistrait à nouveau)', !(await labels()).includes('Vos idées (copie)') && (await labels()).length === count - 1, JSON.stringify(await labels()));
+
+  // ───────────────────────── L. La liste des types, le grisé ─────────────────────────
+  await row('Votre prénom').locator('.qcard-toggle').click();
+  await page.waitForTimeout(700);
+  await w.locator('.qcard.open .qtype-pill').click();
+  await page.waitForTimeout(300);
+  const types = await w.evaluate(() => {
+    const bar = document.querySelector('.qadd-bar').getBoundingClientRect();
+    return [...document.querySelectorAll('.qtype-popover:not(.hidden) .qtype-opt')].map((b) => { const r = b.getBoundingClientRect(); return { nom: b.innerText.trim(), vu: r.top >= 0 && r.bottom <= bar.top && b.scrollWidth <= b.clientWidth + 1, h: r.height }; });
+  });
+  check('L. les 19 types sont là, chacun avec son nom, tous à l’écran, 24 px au moins', types.length === 19 && types.every((t) => t.nom && t.vu && t.h >= 24), JSON.stringify(types.filter((t) => !t.vu || !t.nom || t.h < 24)));
+  await page.keyboard.press('Escape');
+  check('L. Échap referme la liste sans changer le type', (await w.locator('.qtype-popover:not(.hidden)').count()) === 0 && /Texte/.test(await w.locator('.qcard.open .qtype-pill').innerText()));
+  await w.locator('#qlist > .qcard:not(.qcard-native) .qcard-toggle').first().click();
+  await page.waitForTimeout(700);
+  await w.locator('.qcard.open [data-move="up"]').click({ force: true }); // `force` : Playwright attend sinon qu'un bouton `aria-disabled` se libère
+  await page.waitForTimeout(400);
+  check('L. la première question ne monte pas : la flèche est grisée et le clic dit pourquoi', /déjà la première/.test(await w.locator('#pp-dialog-modal:visible').innerText().catch(() => '')));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await w.locator('.qcard.open .qcard-toggle').click();
+  await page.waitForTimeout(500);
 
   // ───────────────────────── I. Clavier ─────────────────────────
   await row('Votre prénom').locator('.qcard-toggle').focus();

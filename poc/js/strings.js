@@ -53,7 +53,18 @@ export const STRINGS = {
   'form.tabs.questions': { fr: 'Questions', en: 'Questions' },
   'form.tabs.responses': { fr: 'Réponses', en: 'Responses' },
   'form.tabs.settings': { fr: 'Paramètres', en: 'Settings' },
-  'form.questions.empty': { fr: 'Aucune question supplémentaire pour l\'instant.', en: 'No additional question yet.' },
+  'form.tabs.label': { fr: 'Parties du formulaire', en: 'Form sections' },
+  'form.questions.emptyTitle': { fr: 'Aucune question pour le moment', en: 'No question yet' },
+  'form.questions.emptyText': { fr: 'Ajoutez la première avec le bouton ci-dessous.', en: 'Add the first one with the button below.' },
+  'form.responses.emptyTitle': { fr: 'Aucune réponse pour le moment', en: 'No response yet' },
+  'form.responses.emptyText': { fr: 'Elles arriveront dans la table « {table} ».', en: 'They will arrive in the “{table}” table.' },
+  'form.responses.emptyBtn': { fr: 'Voir l’adresse à diffuser', en: 'See the address to share' },
+  // Un bouton grisé dit pourquoi (consigne GFS 047) : en infobulle, et au clic.
+  'form.busy': { fr: 'En cours…', en: 'In progress…' },
+  'form.settings.needPublished': { fr: 'Disponible une fois le formulaire publié et son lien collé.', en: 'Available once the form is published and its link pasted.' },
+  'form.editor.alreadyFirst': { fr: 'Cette question est déjà la première.', en: 'This question is already the first one.' },
+  'form.editor.alreadyLast': { fr: 'Cette question est déjà la dernière.', en: 'This question is already the last one.' },
+  'form.editor.typeListAria': { fr: 'Type de la question', en: 'Question type' },
 
   // ───────────────────────── widget.html : Paramètres, adresse ─────────────────────────
   'form.settings.urlHeading': { fr: 'Adresse à diffuser', en: 'Address to share' },

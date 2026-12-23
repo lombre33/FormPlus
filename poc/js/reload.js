@@ -10,6 +10,7 @@ import { GfsLink } from '../../kit/js/gfs-link.js';
 import { I18n } from '../../kit/js/i18n.js';
 import './strings.js'; // enregistre form.* avant tout usage de I18n.t() au chargement de ce module (voir strings.js)
 import { diag } from './diag.js';
+import { busy } from './ui.js';
 
 // Posée juste avant `GfsLink.reload()` (chez GFS, `GfsLink.storageSet`) et lue au démarrage du cadre refait : « ce cadre vient d'un rechargement demandé par la personne » -
 // il rouvre alors le formulaire que l'éditeur montrait (GFS_OPEN_ROW_KEY), jamais celui de la toute première ouverture que GFS rendrait à une app qui ne déclare pas
@@ -17,7 +18,7 @@ import { diag } from './diag.js';
 export const GFS_RELOAD_KEY = 'formplus_reload';
 
 export function reloadButtonHtml() {
-  return `<button type="button" class="qf-link" data-reload-app>${I18n.t('form.names.reloadBtn')}</button>`;
+  return `<button type="button" class="gf-btn gf-btn-sm" data-reload-app>${I18n.t('form.names.reloadBtn')}</button>`;
 }
 
 // `gfs`, `leave` et `reload` ne servent qu'aux essais (la vraie page ne peut pas se recharger sous la suite d'essais).
@@ -56,7 +57,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     const button = e.target && e.target.closest && e.target.closest('[data-reload-app]');
     if (!button) return;
-    button.disabled = true;
-    reloadApp().finally(() => { if (button.isConnected) button.disabled = false; });
+    busy(button, I18n.t('form.busy'));
+    reloadApp().finally(() => { if (button.isConnected) busy(button, ''); });
   });
 }

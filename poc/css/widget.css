@@ -55,19 +55,27 @@
   input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
   #fill input:focus, #fill textarea:focus, #fill select:focus { outline-color: var(--accent); }
   select { background-color: var(--surface); }
+  /* Éditeur : un champ a la hauteur des boutons qu'il côtoie (30 px, celle d'un champ de fenêtre du kit). */
+  #config :is(input[type=url], input[type=text], input[type=number], input[type=date], input[type=datetime-local], input[type=email], select) { min-height: 30px; padding: 3px 9px; font-size: .9rem; }
+  #config textarea { padding: 5px 9px; font-size: .9rem; }
   select option { color: var(--text); background-color: var(--surface); }
   input[type=color] { border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-input, 7px); background: var(--surface); cursor: pointer; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
   .row > div { flex: 1; min-width: 150px; }
   .row input, .row select { flex: 1; min-width: 150px; }
-  button { font: inherit; font-weight: 600; padding: 9px 14px; border-radius: var(--radius-btn, 7px); border: var(--bw, 1px) solid var(--border-strong); cursor: pointer; background: var(--surface); color: var(--text); transition: background .12s, border-color .12s; }
-  button:hover { background: var(--bg); }
-  /* --fill (un dégradé chez Pop, --accent-solid sinon) : seulement l'éditeur - #fill (ci-dessous)
-     garde la couleur dessinée par la personne pour le répondant, jamais celle de GFS. */
-  button.primary { background: var(--fill, var(--accent-solid)); color: var(--on-accent); border-color: var(--fill-line, transparent); }
-  #fill button.primary { background: var(--accent-solid); color: var(--on-accent); }
-  button.primary:hover { filter: brightness(1.08); }
-  button:disabled { opacity: .45; cursor: default; }
+  /* Éditeur : boutons, onglets, titres de section, écrans vides et grisé sont ceux du kit (kit/css/composants.css, consigne GFS 047) ; rien n'en est réécrit ici.
+     Cette règle ne fait qu'ôter l'allure du navigateur aux boutons qui n'en ont pas l'air (ligne de question, tuile de départ, choix d'une liste). */
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .icon-btn { width: var(--gf-btn-h); padding: 0; color: var(--text-muted); }
+  .icon-btn:hover { color: var(--text); }
+  .icon-btn.danger:hover { background: var(--danger-soft); color: var(--danger-ink); }
+  /* Le formulaire du répondant garde ses boutons : sa couleur est celle que la personne a choisie, et sa taille va au doigt. `:where` : le poids d'une règle d'élément,
+     pour que les boutons du kit posés dans la page (« Configuration », le thème) et les petits boutons .pv-* gardent la leur. */
+  :where(#fill-card) button { font-weight: 600; padding: 9px 14px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); transition: background .12s, border-color .12s; }
+  :where(#fill-card) button:hover { background: var(--bg); }
+  :where(#fill-card) button.primary { background: var(--accent-solid); color: var(--on-accent); border-color: transparent; }
+  :where(#fill-card) button.primary:hover { filter: brightness(1.08); }
+  :where(#fill-card) button:disabled { opacity: .6; cursor: progress; }
   .ok { color: var(--good); }
   .err { color: var(--danger-ink); }
   .url { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; overflow-wrap: anywhere; word-break: break-all; background: var(--bg); padding: 10px 12px; border-radius: var(--radius-input, 7px); border: var(--bw, 1px) solid var(--border); }
@@ -78,7 +86,7 @@
   .center { text-align: center; }
   .divider { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
   code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
-  details summary { cursor: pointer; color: var(--text-muted); font-size: .8rem; }
+  details summary { min-height: 24px; padding: 3px 0; cursor: pointer; color: var(--text-muted); font-size: .8rem; }
 
   /* Démarrage : tuiles de choix, un panneau déplié à la fois */
   .start-tiles { display: flex; gap: 12px; flex-wrap: wrap; margin: 4px 0 10px; }
@@ -87,8 +95,8 @@
   .start-tile-icon { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); }
   .start-tile-title { font-family: var(--font-head, inherit); font-weight: var(--fw-head, 700); font-size: .95rem; }
   .start-tile-desc { color: var(--text-muted); font-size: .82rem; line-height: 1.35; font-weight: 400; }
-  .start-alt { display: block; margin: 4px auto 0; }
-  .start-back { margin: 0 0 10px; padding-left: 0; }
+  .start-alt { display: flex; margin: 4px auto 0; }
+  .start-back { margin: 0 0 8px -8px; }
 
   /* Modèle de départ (consigne GFS 033, config-editor.js showModelPanel) : ce que GFS ouvre depuis « Nouveau >
      Depuis un modèle ». Que des jetons du kit ; la liste des questions se lit, elle ne s'édite pas ici. */
@@ -104,7 +112,7 @@
   .model-q-kind { flex: none; font-size: .8rem; }
 
   /* Le bouton principal d'un panneau plus haut que l'écran : posé en bas, sur un fond qui cache ce qui passe dessous. */
-  .sticky-bar { position: sticky; bottom: var(--gfs-bar-bottom, 0px); z-index: 5; display: flex; align-items: center; gap: 12px; padding: 8px 0; background: var(--surface); }
+  .sticky-bar { position: sticky; bottom: var(--gfs-bar-bottom, 0px); z-index: 5; display: flex; align-items: center; gap: 12px; margin: 0 -4px; padding: 8px 4px; background: var(--surface); }
   .sticky-bar p { margin: 0; }
 
   /* Guide de publication (publish-guide.js) : 3 étapes, une seule ouverte à la fois. Que des jetons
@@ -115,7 +123,7 @@
   .guide-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .guide-step { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 4px 12px; border: var(--bw, 1px) solid var(--border); border-radius: var(--radius); }
   .guide-step.active { padding: 8px 12px 10px; }
-  .guide-step.future { opacity: .65; }
+  .guide-step.future .guide-title { color: var(--text-muted); }
   .guide-step.active { border-color: var(--accent-soft-border); background: var(--accent-soft); }
   .guide-step.done { border-color: var(--good-soft-border); background: var(--good-soft); }
   .guide-num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 700; background: var(--surface-sunken); color: var(--text-muted); }
@@ -133,8 +141,6 @@
   .guide-same span { color: var(--text-muted); }
   .guide-same strong { color: var(--text); }
   .guide-declined { color: var(--text-muted); font-size: .9rem; }
-  .guide-open { display: inline-block; padding: 9px 14px; border-radius: var(--radius-btn, 7px); background: var(--accent-solid); color: var(--on-accent); font-weight: 600; text-decoration: none; }
-  .guide-open:hover { filter: brightness(1.08); }
   .guide-paste { display: flex; gap: 8px; flex-wrap: wrap; }
   .guide-paste input { flex: 1 1 200px; min-width: 0; }
   .guide-wait { display: flex; align-items: center; gap: 8px; }
@@ -151,11 +157,11 @@
   /* Le bandeau de l'éditeur tient sur une ligne ; ceux de l'écran de départ (brouillon, notice) gardent leur texte entier. */
   #nolink-banner { gap: 4px 12px; margin: 0 0 6px; padding: 4px 6px 4px 12px; }
   #nolink-banner .nolink-text { flex: 1 1 auto; }
-  #nolink-banner .primary { padding: 3px 12px; font-size: .88rem; }
   #nolink-banner.ok { padding: 6px 12px; }
   .nolink-banner.ok { border-color: var(--good-soft-border); background: var(--good-soft); }
   .nolink-text { flex: 1 1 280px; min-width: 0; font-size: .9rem; line-height: 1.4; }
   .pv-preview-note { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border: var(--bw, 1px) solid var(--accent-soft-border); background: var(--accent-soft); border-radius: var(--radius); font-size: .88rem; }
+  .pv-preview-note > span { flex: 1 1 240px; }
   .guide-pic { align-self: flex-start; background: var(--surface); border: var(--bw, 1px) solid var(--border); border-radius: var(--radius-sm, 7px); padding: 8px; font-size: .78rem; }
   .guide-side { display: flex; flex-direction: column; gap: 4px; width: 100%; max-width: 340px; }
   .guide-side .sk { height: 8px; border-radius: 4px; background: var(--surface-sunken); }
@@ -169,24 +175,13 @@
   .guide-bar i { font-style: normal; color: var(--text-muted); }
 
   /* Onglets de l'éditeur (Questions / Réponses / Paramètres) */
-  .tabbar { display: flex; gap: 4px; margin: 0 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
-  .tabbtn { flex: 1; padding: 9px 10px; border-radius: var(--radius-btn, 8px); border: var(--bw, 1px) solid transparent; background: transparent; color: var(--text-muted); font-weight: 600; font-size: .88rem; }
-  @media (max-width: 360px) { .tabbtn { padding: 9px 4px; font-size: .82rem; } }
-  .tabbtn:hover { background: var(--bg); }
-  .tabbtn.active { background: var(--accent-soft); color: var(--accent-ink); }
+  #editor-tabs { margin: 0 0 8px; }
+  @media (max-width: 360px) { #editor-tabs .gf-tab { padding: 0 8px; } }
   .tabpanel h3 { margin: 0 0 6px; }
   .tabpanel h3:not(:first-child) { margin-top: 4px; }
 
-  /* Icônes et boutons discrets */
-  .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border-radius: var(--radius-btn, 8px); border: var(--bw, 1px) solid transparent; background: transparent; color: var(--text-muted); }
-  .icon-btn:hover { background: var(--bg); color: var(--text); }
-  .icon-btn.danger:hover { background: var(--danger-soft); color: var(--danger-ink); }
-  .qf-link { display: inline-flex; align-items: center; gap: 7px; border: none; background: none; padding: 6px 2px; color: var(--text-muted); font-weight: 600; font-size: .85rem; }
-  .qf-link:hover { color: var(--accent-ink); background: none; }
-  .qf-link svg { flex-shrink: 0; }
-
   /* Interrupteur "Obligatoire" */
-  .toggle { display: flex; align-items: center; gap: 9px; cursor: pointer; user-select: none; font-weight: 400; font-size: .9rem; margin: 12px 0 4px; }
+  .toggle { display: flex; align-items: center; gap: 9px; min-height: 24px; cursor: pointer; user-select: none; font-weight: 400; font-size: .9rem; margin: 12px 0 4px; }
   .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
   .toggle-track { width: 34px; height: 20px; background: var(--border-strong); border-radius: var(--radius-pill, 999px); position: relative; flex-shrink: 0; transition: background .15s; }
   .toggle-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--on-accent); border-radius: 50%; transition: transform .15s; box-shadow: var(--shadow-card); }
@@ -194,20 +189,24 @@
   .toggle input:checked + .toggle-track .toggle-thumb { transform: translateX(14px); }
   .toggle input:focus-visible + .toggle-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  /* Sélecteur de type de question : une pastille compacte (icône + libellé du type actuel),
-     un clic ouvre un petit popover d'icônes pour changer de type — plutôt qu'une grille de
-     boutons toujours affichée, qui à elle seule faisait la moitié de la hauteur d'une carte. */
-  .qtype-pill-wrap { position: relative; display: inline-block; margin: 6px 0 8px; }
-  .qtype-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--radius-pill, 999px); border: var(--bw, 1px) solid var(--border-strong); background: var(--surface); color: var(--text); font-size: .82rem; font-weight: 600; }
-  .qtype-pill:hover { border-color: var(--accent); }
-  .qtype-pill-icon { display: flex; color: var(--accent-ink); }
+  /* Le type de la question : un bouton (icône et nom du type), et la liste des types, chacun avec son nom, sur deux colonnes : 10 lignes de 24 px tiennent dans le panneau de 400 px. */
+  .qtype-pill-wrap { position: relative; margin: 6px 0 8px; }
+  .qtype-pill-icon { display: flex; }
   .qtype-pill svg:last-child { width: 12px; height: 12px; color: var(--text-muted); }
-  .qtype-popover { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; background: var(--surface); border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-sm, 9px); box-shadow: var(--shadow-float, var(--shadow-card)); padding: 6px; width: 184px; }
-  /* padding:0 indispensable : sans lui, le padding global de "button" (voir plus haut) écrase
-     l'icône 16x16 dans cette boîte de 38px, comme déjà rencontré pour .icon-btn/.qf-display-btn. */
-  .qtype-opt { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; padding: 0; border-radius: var(--radius-btn, 7px); border: none; background: none; color: var(--text-muted); }
+  .qtype-popover {
+    position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; display: grid; grid-auto-flow: column; grid-template-rows: repeat(10, 24px); grid-auto-columns: max-content; column-gap: 8px;
+    padding: 6px; background: var(--surface); border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-sm, 9px); box-shadow: var(--shadow-float, var(--shadow-card));
+    scroll-margin: calc(8px + var(--gfs-bar-top, 0px)) 0 calc(60px + var(--gfs-bar-bottom, 0px));
+  }
+  .qtype-opt { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 10px 0 6px; border-width: 1px; border-radius: var(--radius-btn, 7px); background: none; font-size: 13px; white-space: nowrap; text-align: left; }
+  .qtype-opt:not(.gf-greyed) { border-style: solid; border-color: transparent; }
+  .qtype-opt svg { flex: none; width: 14px; height: 14px; color: var(--text-muted); }
   .qtype-opt:hover { background: var(--bg); }
-  .qtype-opt.active { background: var(--accent-soft); color: var(--accent-ink); }
+  .qtype-opt:focus-visible, .seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .qtype-opt.active { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+  .qtype-opt.active svg { color: inherit; }
+  /* Panneau étroit : une seule colonne, qui défile. */
+  @media (max-width: 460px) { .qtype-popover { grid-auto-flow: row; grid-template-rows: none; grid-auto-rows: 24px; max-height: 252px; overflow-y: auto; } }
 
   /* Liste des questions : une ligne par question (titre, obligatoire, type), une seule carte dépliée à la fois
      (config-editor.js, openCard/foldCard). La carte dépliée ressemble à ce que verra le répondant (voir ".pv-q" plus bas) :
@@ -236,8 +235,7 @@
   .qcard-chevron { display: flex; flex: none; color: var(--text-muted); }
   .qcard-chevron svg { width: 14px; height: 14px; }
   .qcard-order { display: none; gap: 2px; flex: none; }
-  .qcard-order .icon-btn { width: 26px; height: 26px; }
-  .qcard-new-flag { display: none; align-items: center; gap: 6px; padding-left: 8px; color: var(--accent-ink); font-family: var(--font-label, inherit); font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: var(--ls-label, .04em); }
+  .qcard-new-flag { display: none; align-items: center; gap: 6px; padding-left: 8px; color: var(--accent-ink); font-size: .82rem; font-weight: 600; }
   .qcard-new-flag svg { width: 13px; height: 13px; }
   .qcard-body { display: flex; flex-direction: column; padding: 0 14px 8px; }
   /* Dépliée : le titre s'écrit juste en dessous, la ligne ne le répète pas (il reste lu par un lecteur d'écran). */
@@ -259,7 +257,7 @@
   .qcard-native { border-style: dashed; border-color: var(--border-strong); }
   .qcard-native .qcard-toggle { padding-left: 28px; }
   .qcard-native.open .qcard-toggle { flex: 1 1 auto; padding-left: 8px; }
-  .qcard-native-tag { display: flex; align-items: center; gap: 5px; flex: none; margin-left: auto; color: var(--text-muted); font-family: var(--font-label, inherit); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: var(--ls-label, .03em); }
+  .qcard-native-tag { display: flex; align-items: center; gap: 5px; flex: none; margin-left: auto; color: var(--text-muted); font-size: .82rem; }
   .qcard-native-tag svg { width: 13px; height: 13px; flex-shrink: 0; }
   .qcard-native.open .qcard-native-tag { margin-left: 0; }
   .qcard-native-hint { margin: 0 0 8px; }
@@ -274,7 +272,7 @@
   .qf-desc-long { margin-bottom: 6px; }
   .qf-choice-fields, .qf-text-fields, .qf-table-override, .qf-condition, .qf-reserved, .qf-fixed-options, .qf-display-mode, .qf-scale-fields { margin-top: 6px; padding-top: 2px; }
   .qf-reserved-hint { margin-top: 4px; font-size: .78rem; }
-  .checkbox-row { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: .85rem; margin: 8px 0 2px; cursor: pointer; }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; min-height: 24px; font-weight: 400; font-size: .85rem; margin: 8px 0 2px; cursor: pointer; }
   .checkbox-row input { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--accent-solid); }
   /* Préremplissage par le lien : réglage d'une question, d'un champ natif, générateur de lien (Paramètres) et mention côté répondant */
   .qf-url-fields { margin: 2px 0 6px 24px; }
@@ -291,30 +289,29 @@
 
   /* Image de description (coller ou choisir une pièce jointe Grist, voir image-block.js) */
   .qf-image-editor { margin: 4px 0 8px; }
-  .qf-image-actions { display: flex; gap: 14px; flex-wrap: wrap; }
+  .qf-image-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-left: -8px; }
   .qf-image-preview { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .qf-image-thumb { max-height: 54px; max-width: 110px; border-radius: 6px; border: 1px solid var(--border); object-fit: contain; background: var(--bg); }
-  .qf-image-size { display: inline-flex; border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-sm, 8px); overflow: hidden; }
-  .qf-image-size-btn { padding: 6px 10px; border: none; border-radius: 0; background: var(--surface); color: var(--text-muted); font-size: .8rem; }
-  .qf-image-size-btn + .qf-image-size-btn { border-left: 1px solid var(--border-strong); }
-  .qf-image-size-btn.active { background: var(--accent-soft); color: var(--accent-ink); }
   .qf-image-msg:empty { display: none; }
   .qf-image-picker { margin-top: 8px; padding: 10px; border: var(--bw, 1px) solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--bg); }
   .qf-image-picker-row + .qf-image-picker-row { margin-top: 6px; }
   .qf-image-picker-files { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; max-height: 180px; overflow-y: auto; }
   .qf-image-file-btn { display: block; width: 100%; text-align: left; border: none; background: none; font-weight: 400; }
   .qf-table-override { margin-top: 8px; }
-  .qf-field-label { display: block; font-family: var(--font-label, inherit); font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: var(--ls-label, .03em); color: var(--text-muted); margin: 8px 0 3px; }
-  .qcard .combo-input, .qcard .qf-cond-freevalue { padding: 6px 9px; font-size: .86rem; }
+  .qf-field-label { margin: 8px 0 3px; }
   .qf-choice-table-hint { margin-top: 6px; }
   .qf-choices { font-size: .86rem; }
   .qgrip { cursor: grab; display: flex; align-items: center; color: var(--text-muted); flex-shrink: 0; touch-action: none; padding: 4px; }
   .qgrip:active { cursor: grabbing; }
   .qcard.drag-over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-  .qf-display-mode { display: inline-flex; align-self: flex-start; border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-sm, 8px); overflow: hidden; }
-  .qf-display-btn { display: flex; align-items: center; justify-content: center; width: 30px; height: 26px; padding: 0; border: none; background: var(--surface); color: var(--text-muted); }
-  .qf-display-btn + .qf-display-btn { border-left: 1px solid var(--border-strong); }
-  .qf-display-btn.active { background: var(--accent-soft); color: var(--accent-ink); }
+  /* Un choix entre deux ou trois boutons collés (menu ou pastilles, taille d'une image, ET / OU, coins, ambiance…) : une seule forme pour tous. Le kit n'en a pas (dit dans GFS-ETAT.md). */
+  .seg { display: flex; width: max-content; max-width: 100%; border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-btn, 7px); overflow: hidden; }
+  .seg-btn { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 2px 12px; border: 0; background: var(--surface); color: var(--text-muted); font-size: 13px; font-weight: 600; }
+  .seg-btn + .seg-btn { border-left: var(--bw, 1px) solid var(--border-strong); }
+  .seg-btn:hover { color: var(--text); background: var(--bg); }
+  .seg-btn.active { background: var(--accent-soft); color: var(--accent-ink); }
+  .seg-btn svg { width: 16px; height: 16px; }
+  .qcard .seg-btn { min-height: 24px; padding: 0 10px; font-size: 12px; }
 
   /* Onglet "Réponses" : une carte par réponse (synthèse lisible, V2 de la feuille de route). */
   .resp-card { border: var(--bw, 1px) solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 10px 14px; margin-bottom: 10px; }
@@ -324,22 +321,13 @@
   .resp-label { flex: 0 0 42%; color: var(--text-muted); font-size: .85rem; }
   .resp-value { flex: 1; font-size: .9rem; word-break: break-word; }
 
-  /* Bascule à deux choix textuels (démarrage "nouvelle/table existante", réglages coins/ambiance) —
-     distincte de .qf-display-mode/.qf-display-btn ci-dessus qui, elle, n'habille que la bascule
-     compacte menu déroulant/radio DANS la carte de question (même nom utilisé par les tests). */
-  .seg-toggle { display: flex; gap: 8px; }
-  .seg-toggle-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 8px; border-radius: var(--radius-sm, 8px); border: var(--bw, 1px) solid var(--border-strong); background: var(--surface); color: var(--text-muted); font-size: .82rem; }
-  .seg-toggle-btn.active { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
-
   /* Étoile "Obligatoire" à côté du titre plutôt qu'un interrupteur pleine largeur en dessous. */
   .qf-required-row { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; margin-top: 2px; border-radius: 6px; color: var(--border-strong); cursor: pointer; }
   .qf-required-row:hover { background: var(--bg); color: var(--text-muted); }
   .qf-required:checked + .req-star { color: var(--accent-ink); }
 
   /* Conditions combinées (ET/OU) : une ligne par critère, séparateur entre chaque */
-  .qf-cond-mode { display: flex; gap: 8px; margin: 4px 0 10px; }
-  .qf-cond-mode-btn { flex: 1; padding: 8px; border-radius: var(--radius-sm, 8px); border: var(--bw, 1px) solid var(--border-strong); background: var(--surface); color: var(--text-muted); font-size: .82rem; }
-  .qf-cond-mode-btn.active { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+  .qf-cond-mode { margin: 4px 0 10px; }
   .qf-cond-rule { padding: 10px 0; border-top: 1px solid var(--border); }
   .qf-cond-rule:first-child { border-top: none; padding-top: 0; }
   .qf-cond-rule-head { display: flex; justify-content: space-between; align-items: center; }
@@ -350,7 +338,6 @@
   /* Une seule rangée d'outils au-dessus de l'aperçu du concepteur */
   #fill-toolbar { gap: 6px; margin-bottom: 6px; }
   #fill-toolbar .toolbar-toggle { margin: 0 auto 0 0; }
-  #fill-toolbar #edit { min-height: 30px; padding: 3px 12px; font-size: .86rem; }
 
   /* Barre de progression */
   #progress { margin-bottom: 10px; }
@@ -376,9 +363,9 @@
   .qcard-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
   .qcard-footer-left { display: flex; gap: 2px; }
   .qcard-footer-right { display: flex; gap: 8px; }
-  .empty-hint { color: var(--text-muted); font-size: .9rem; padding: 4px 0 12px; }
-  .add-question-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-weight: 600; }
-  .add-question-btn:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+  .add-question-btn { width: 100%; }
+  /* Un réglage secondaire de la carte (« Écrire dans une autre table », « Condition d'affichage ») : aligné sur les libellés, jamais étiré par la colonne. */
+  .qcard-body [data-reveal], .qf-cond-add { align-self: flex-start; margin-left: -8px; }
 
   /* Rendu répondant */
   .q { margin: 0 0 22px; }
@@ -455,10 +442,11 @@
   .pv-ranking-rank { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; font-size: .8rem; flex-shrink: 0; }
   .pv-ranking-label { flex: 1; }
   .pv-ranking-btns { display: flex; gap: 2px; }
+  .pv-ranking-btns button { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border-color: transparent; background: none; color: var(--text-muted); }
 
   /* Signature / dessin */
   .pv-signature-canvas { width: 100%; height: 160px; touch-action: none; border: 1px dashed var(--border-strong); border-radius: var(--radius-field-pv); background: var(--surface); cursor: crosshair; display: block; }
-  .pv-sign-clear { margin-top: 6px; }
+  .pv-sign-clear { display: inline-flex; align-items: center; gap: 7px; margin-top: 6px; padding: 6px 2px; border: 0; background: none; color: var(--text-muted); font-size: .85rem; }
 
   /* Pages (saut d'étape conditionnel) */
   .pv-page-indicator { text-align: center; margin: 6px 0 10px; }

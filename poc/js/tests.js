@@ -893,18 +893,56 @@ export async function runTests() {
       await renderCardBody('__new__', body);
       assert('mapFeatureEnabled() renvoie faux tant que window.FORMPLUS_ENABLE_MAP n’est pas posé à true', !mapFeatureEnabled());
       const mapBtn = body.querySelector('[data-kind="map"]');
-      assert('bouton "Lieu sur carte" désactivé dans le popover de type', mapBtn.disabled);
+      assertEqual('« Lieu sur carte » reste dans la liste, grisé, avec sa raison en infobulle', [mapBtn.getAttribute('aria-disabled'), mapBtn.title, mapBtn.textContent], ['true', I18n.t('form.editor.mapDisabledTitle'), I18n.t('form.editor.kind.map')]);
       mapBtn.click();
+      await tick();
+      const whyDialog = document.querySelector('#pp-dialog-modal');
+      assert('un clic dessus dit pourquoi', whyDialog.style.display === 'flex' && whyDialog.textContent.includes(I18n.t('form.editor.mapDisabledTitle')));
+      whyDialog.querySelector('.pp-modal-actions button:not([hidden])').click();
+      await tick();
       assertEqual('le clic sur un type désactivé ne change pas le type courant (reste "text")', body.querySelector('.qtype-opt.active')?.dataset.kind, 'text');
       // Une question "map" déjà configurée (ex. importée d’une config faite sous GFS) reste
       // éditable : le bouton de son propre type n’est pas désactivé quand il est déjà actif.
       state.cfgQuestions = [{ id: 'q1', kind: 'map', label: 'Lieu' }];
       const body2 = mount(document.createElement('div'));
       await renderCardBody('q1', body2);
-      assert('le bouton "map" n’est pas désactivé quand c’est déjà le type de la question', !body2.querySelector('[data-kind="map"]').disabled);
+      assert('le bouton "map" n’est pas désactivé quand c’est déjà le type de la question', !body2.querySelector('[data-kind="map"]').hasAttribute('aria-disabled'));
     } finally {
       window.FORMPLUS_ENABLE_MAP = true;
     }
+  });
+
+  await group('type de la question : la liste dit le nom de chaque type, au clavier aussi', async () => {
+    state.mainTableIdCache = 'Main';
+    state.currentFormSection = { id: 1, viewRef: 1, tableRef: 1 };
+    state.cfgQuestions = [];
+    window.grist = makeGristStub({ listTables: ['Main'], fetchTable: (t) => (t === '_grist_Tables' ? { id: [1], tableId: ['Main'] } : { id: [10], colA: ['x'] }) }).grist;
+    const body = mount(document.createElement('div'));
+    await renderCardBody('__new__', body);
+    body._gone = true; // cet essai ne regarde que la liste : quitter la carte n'enregistre rien
+    const pill = body.querySelector('.qtype-pill'), menu = body.querySelector('.qtype-popover');
+    const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const names = [...menu.querySelectorAll('.qtype-opt')].map(b => b.textContent);
+    assertEqual('un nom par type, dans l’ordre des types', names, KINDS.map(k => I18n.t(`form.editor.kind.${k.id}`)));
+    pill.focus(); key(pill, 'ArrowDown');
+    assertEqual('Bas ouvre la liste sur le type actuel', [menu.classList.contains('hidden'), pill.getAttribute('aria-expanded'), document.activeElement.dataset.kind], [false, 'true', 'text']);
+    key(document.activeElement, 'ArrowDown');
+    assertEqual('…puis passe au type suivant', document.activeElement.dataset.kind, 'longtext');
+    key(document.activeElement, 'Escape');
+    assertEqual('Échap referme et rend le focus au bouton, sans changer le type', [menu.classList.contains('hidden'), document.activeElement === pill, body.querySelector('.qtype-opt.active').dataset.kind], [true, true, 'text']);
+    pill.click(); body.querySelector('[data-kind="scale"]').focus(); body.querySelector('[data-kind="scale"]').click();
+    assertEqual('un clic choisit, referme, et le bouton dit le nouveau type', [menu.classList.contains('hidden'), body.querySelector('.qtype-pill-label').textContent, document.activeElement === pill], [true, I18n.t('form.editor.kind.scale'), true]);
+  });
+
+  await group('onglets de l’éditeur : ceux du kit', async () => {
+    const tabs = [...document.querySelectorAll('#editor-tabs [role="tab"]')];
+    assertEqual('trois onglets, dans l’ordre', tabs.map(t => [t.dataset.etab, t.textContent]), ['questions', 'responses', 'settings'].map(id => [id, I18n.t(`form.tabs.${id}`)]));
+    assert('chacun nomme son panneau, et réciproquement', tabs.every(t => $(t.getAttribute('aria-controls')).getAttribute('aria-labelledby') === t.id));
+    showEditorTab('settings');
+    assertEqual('montrer un onglet le choisit', tabs.map(t => t.getAttribute('aria-selected')), ['false', 'false', 'true']);
+    assertEqual('…et ne montre que son panneau', tabs.map(t => $(t.getAttribute('aria-controls')).classList.contains('hidden')), [true, true, false]);
+    showEditorTab('questions');
+    assertEqual('retour', tabs.map(t => t.getAttribute('aria-selected')), ['true', 'false', 'false']);
   });
 
   await group('saveQuestionFromCard : réponses simples, colonne par défaut', async () => {
@@ -2010,7 +2048,8 @@ export async function runTests() {
     assertEqual('la ligne dit le titre et le type', [bouton('l2').querySelector('.qcard-title').textContent, bouton('l2').querySelector('.qcard-kind').textContent], ['Couleur', I18n.t('form.editor.kind.select')]);
     assertEqual('« Obligatoire » seulement où il faut', [visible('l1', '.qcard-req'), visible('l2', '.qcard-req')], [true, false]);
     assertEqual('la condition se voit sur la ligne', [visible('l1', '.qcard-cond'), visible('l2', '.qcard-cond')], [false, true]);
-    assertEqual('flèches éteintes aux deux bouts', [carte('l1').querySelector('[data-move="up"]').disabled, carte('l1').querySelector('[data-move="down"]').disabled, carte('l3').querySelector('[data-move="down"]').disabled], [true, false, true]);
+    assertEqual('flèches grisées aux deux bouts, avec la raison', [['l1', 'up'], ['l1', 'down'], ['l3', 'down']].map(([id, dir]) => { const b = carte(id).querySelector(`[data-move="${dir}"]`); return [b.getAttribute('aria-disabled'), b.title]; }),
+      [['true', I18n.t('form.editor.alreadyFirst')], [null, I18n.t('form.editor.moveDown')], ['true', I18n.t('form.editor.alreadyLast')]]);
 
     bouton('l1').click();
     assert('un clic déplie, et le dit (aria-expanded)', carte('l1').classList.contains('open') && bouton('l1').getAttribute('aria-expanded') === 'true');
@@ -2783,8 +2822,9 @@ export async function runTests() {
     assert('le bandeau de rappel est affiché', !bandeau.classList.contains('hidden'));
     assert('…il dit « pas encore publié »', bandeau.textContent.includes(I18n.t('form.link.banner.draft.title')));
     assert('…et propose de publier', $('nolink-go').textContent === I18n.t('form.link.banner.draft.btn'));
-    assert('l’adresse à diffuser est remplacée par son explication, et ses boutons sont éteints',
-      $('public-url').classList.contains('hidden') && !$('url-pending').classList.contains('hidden') && $('copy').disabled && $('open').disabled && $('qrToggle').disabled);
+    assert('l’adresse à diffuser est remplacée par son explication, et ses boutons sont grisés avec leur raison',
+      $('public-url').classList.contains('hidden') && !$('url-pending').classList.contains('hidden')
+      && ['copy', 'open', 'qrToggle'].every(id => $(id).getAttribute('aria-disabled') === 'true' && $(id).title === I18n.t('form.settings.needPublished')));
     // Les champs natifs du formulaire se lisent sans lien (route du document, jeton du widget).
     assert('les champs natifs sont lus par la route du document', urls.some(u => u === 'https://grist.example.com/o/team/api/docs/abc/forms/51?auth=JETON'));
     assert('…et aucune route de partage n’a été appelée', !urls.some(u => u.includes('/api/s/')));
@@ -2852,7 +2892,7 @@ export async function runTests() {
     assert('l’adresse à diffuser est construite', state.options.publicUrl.includes('#form=') && decodeURIComponent(state.options.publicUrl).endsWith('/forms/GOODKEY/51'));
     assertEqual('aucune section créée ni publiée de plus', ecritures(d.calls, avantLien).filter(a => a[0] === 'CreateViewSection' || a[1] === '_grist_Views_section').length, 0);
     assert('retour à l’éditeur, guide oublié', !$('editor').classList.contains('hidden') && $('step1').classList.contains('hidden') && JSON.parse(GfsLink.storageGet(PENDING_KEY) || 'null') === null);
-    assert('le bandeau confirme, l’adresse est disponible', $('nolink-banner').textContent.includes(I18n.t('form.link.banner.linked')) && !$('public-url').classList.contains('hidden') && !$('copy').disabled);
+    assert('le bandeau confirme, l’adresse est disponible', $('nolink-banner').textContent.includes(I18n.t('form.link.banner.linked')) && !$('public-url').classList.contains('hidden') && !$('copy').hasAttribute('aria-disabled') && $('qrToggle').title === I18n.t('form.settings.qrTitle'));
     assertEqual('l’adresse est affichée dans Paramètres', $('public-url').textContent, state.options.publicUrl);
     // 6. Au rechargement suivant, plus aucun rappel.
     await showConfig();
@@ -3031,7 +3071,7 @@ export async function runTests() {
     await new Promise(r => setTimeout(r, 50));
     assertEqual('toujours l’étape 1', stepNow(), '1');
     assertEqual('la phrase dit que la personne a refusé', $('guide-declined') && $('guide-declined').textContent, I18n.t('form.guide.s1.declined'));
-    assert('le bouton de l’étape 1 est là pour recommencer', !!$('guide-publish') && !$('guide-publish').disabled && $('guide-publish').textContent === I18n.t('form.guide.s1.btn'));
+    assert('le bouton de l’étape 1 est là pour recommencer', !!$('guide-publish') && !$('guide-publish').hasAttribute('aria-disabled') && $('guide-publish').textContent === I18n.t('form.guide.s1.btn'));
     assert('pas de geste à la main, ni « Form+ n’a pas pu publier »', !$('guide-open') && !guideText().includes(I18n.t('form.guide.manual.waiting')));
     assertEqual('rien n’est publié', d.doc.sections.shareOptions[d.doc.sections.id.indexOf(50)], '{}');
     assertEqual('le partage posé avant le refus reste sur la page', d.doc.pages.shareRef, [9]);
@@ -3217,7 +3257,7 @@ export async function runTests() {
     $('guide-build').click();
     for (let i = 0; i < 40 && $('editor').classList.contains('hidden'); i++) await tick();
     await tick();
-    assert('« Voir le formulaire » n’est pas éteint', !$('done').disabled);
+    assert('« Voir le formulaire » n’est pas éteint', !$('done').hasAttribute('aria-disabled'));
     $('done').click();
     for (let i = 0; i < 40 && !$('fill-card').querySelector('#preview-finish'); i++) await tick();
     assert('l’aperçu dit qu’il n’y a pas encore de lien', $('fill-card').textContent.includes(I18n.t('form.respond.previewNote')));
@@ -3491,24 +3531,24 @@ export async function runTests() {
     const card = mount(document.createElement('div'));
     card.className = 'card';
     const btn = document.createElement('button');
-    btn.className = 'primary';
+    btn.className = 'gf-btn gf-btn-primary';
     card.appendChild(btn);
     const toRgb = (hex) => { const c = hexToRgb(hex); return `rgb(${c.r}, ${c.g}, ${c.b})`; };
     const baseline = {
       bg: getComputedStyle(document.body).backgroundColor,
       card: getComputedStyle(card).backgroundColor,
-      btnImage: getComputedStyle(btn).backgroundImage,
+      btn: getComputedStyle(btn).backgroundColor,
     };
 
     const posed = paintAmbiance(root, message, false, []);
     assertEqual('le fond (--bg) devient celui du message', getComputedStyle(document.body).backgroundColor, toRgb(message.clair['--bg']));
     assertEqual('une carte (.card, --surface) devient celle du message', getComputedStyle(card).backgroundColor, toRgb(message.clair['--surface']));
-    assert('un bouton plein (button.primary, --fill) prend le dégradé du message', getComputedStyle(btn).backgroundImage.includes('gradient'));
+    assertEqual('un bouton plein du kit (.gf-btn-primary, --accent-solid) prend la couleur du message', getComputedStyle(btn).backgroundColor, toRgb(message.clair['--accent-solid']));
 
     paintAmbiance(root, null, false, posed);
     assertEqual('avec null, le fond redevient le sien', getComputedStyle(document.body).backgroundColor, baseline.bg);
     assertEqual('…une carte aussi', getComputedStyle(card).backgroundColor, baseline.card);
-    assertEqual('…et le bouton plein aussi', getComputedStyle(btn).backgroundImage, baseline.btnImage);
+    assertEqual('…et le bouton plein aussi', getComputedStyle(btn).backgroundColor, baseline.btn);
   });
 
   await group('Ambiance de GFS : widget.css ne porte aucune couleur en dur hors d\'une exception justifiée', async () => {

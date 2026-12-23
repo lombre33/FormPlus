@@ -2,6 +2,7 @@ import { $, esc, uid, show } from './dom.js';
 import { ICONS } from './icons.js';
 import { I18n } from '../../kit/js/i18n.js';
 import { Dialogs } from '../../kit/js/dialogs.js';
+import { Components } from '../../kit/js/composants.js';
 import './strings.js'; // enregistre form.* avant tout usage de I18n.t() au chargement de ce module (voir strings.js)
 import {
   KINDS, LAYOUT_KINDS, SINGLE_CHOICE_KINDS, NON_COMPARABLE_KINDS, FREE_ENTRY_KINDS,
@@ -27,6 +28,7 @@ import { takenParamNames, setKnownNativeParams, markNativeParam, loadPrefillBuil
 import { editorAutosave } from './editor-autosave.js';
 import { modelDraft } from './model-draft.js';
 import { reloadButtonHtml } from './reload.js';
+import { grey, isGrey, busy, markChoice, iconNode } from './ui.js';
 
 // ───────────────────────── Configuration (concepteur) ─────────────────────────
 // Exactement 2 façons de commencer, jamais plus :
@@ -143,11 +145,11 @@ export async function saveConfig(publicUrl, widgetPage) {
 async function withGenerating(fn) {
   if (state.generating) return;
   state.generating = true;
-  $('generate').disabled = true;
+  busy($('generate'), I18n.t('form.busy'));
   try { return await fn(); }
   finally {
     state.generating = false;
-    $('generate').disabled = false;
+    busy($('generate'), '');
   }
 }
 
@@ -310,7 +312,7 @@ async function prepareForm({ sourceVsId, pastedLink, msg, published = true, seed
 function setAddressAvailable(ok) {
   $('public-url').classList.toggle('hidden', !ok);
   $('url-pending').classList.toggle('hidden', ok);
-  ['copy', 'open', 'qrToggle'].forEach(id => { $(id).disabled = !ok; });
+  ['copy', 'open', 'qrToggle'].forEach(id => grey($(id), ok ? '' : I18n.t('form.settings.needPublished')));
   if (!ok) $('qrPanel').classList.add('hidden');
 }
 
@@ -338,7 +340,7 @@ export async function refreshLinkBanner({ justLinked = false } = {}) {
   // Une ligne : ce qui manque et le bouton qui le règle. L'explication entière reste en info-bulle, et lue par un lecteur d'écran.
   const text = I18n.t(`form.link.banner.${k}.text`);
   el.innerHTML = `<div class="nolink-text" title="${esc(text)}"><strong>${I18n.t(`form.link.banner.${k}.title`)}</strong> <span class="visually-hidden">${text}</span></div>
-    <button type="button" class="primary" id="nolink-go">${I18n.t(`form.link.banner.${k}.btn`)}</button>`;
+    <button type="button" class="gf-btn gf-btn-primary" id="nolink-go">${I18n.t(`form.link.banner.${k}.btn`)}</button>`;
   setAddressAvailable(false);
 }
 
@@ -484,11 +486,11 @@ $('opt-accent-reset').addEventListener('click', async () => {
 // (voir widget.css, "Page publique"), jamais une couleur figée séparée.
 function setCornerStyle(v) {
   state.cornerStyle = v;
-  $('editor').querySelectorAll('[data-corner]').forEach(b => b.classList.toggle('active', b.dataset.corner === v));
+  markChoice($('editor').querySelectorAll('[data-corner]'), b => b.dataset.corner === v);
 }
 function setBgMood(v) {
   state.bgMood = v;
-  $('editor').querySelectorAll('[data-mood]').forEach(b => b.classList.toggle('active', b.dataset.mood === v));
+  markChoice($('editor').querySelectorAll('[data-mood]'), b => b.dataset.mood === v);
 }
 setCornerStyle('soft');
 setBgMood('flat');
@@ -558,7 +560,7 @@ $('step1').addEventListener('click', (e) => {
 const scratchExistingCombo = mountCombo($('scratch-existing-fields').querySelector('.combo-host'), I18n.t('form.editor.pickTablePlaceholder'));
 export async function setScratchMode(mode) {
   state.scratchMode = mode;
-  $('step1').querySelectorAll('[data-scratchmode]').forEach(b => b.classList.toggle('active', b.dataset.scratchmode === mode));
+  markChoice($('step1').querySelectorAll('[data-scratchmode]'), b => b.dataset.scratchmode === mode);
   $('scratch-new-fields').classList.toggle('hidden', mode !== 'new');
   $('scratch-existing-fields').classList.toggle('hidden', mode !== 'existing');
   if (mode === 'existing') {
@@ -665,7 +667,7 @@ export function showModelPanel(id) {
     const icon = (KINDS.find(k => k.id === q.kind) || {}).icon || '';
     return `<li><span class="model-q-icon" aria-hidden="true">${icon}</span><span class="model-q-label">${label}${q.required ? ' *' : ''}</span><span class="model-q-kind muted">${esc(kindLabel(q.kind))}</span></li>`;
   }).join('');
-  $('start-panel-model').innerHTML = `<button type="button" class="qf-link start-back" data-model="back">${t('form.start.back')}</button>
+  $('start-panel-model').innerHTML = `<button type="button" class="gf-btn gf-btn-sm gf-btn-quiet start-back" data-model="back">${t('form.start.back')}</button>
     <span class="model-badge">${t('form.model.badge')}</span>
     <h2>${esc(pick(model.nom, lang))}</h2>
     <p class="muted">${esc(pick(model.description, lang))}</p>
@@ -675,7 +677,7 @@ export function showModelPanel(id) {
     <p class="muted" style="margin-top:4px">${t('form.model.tableHint')}</p>
     <p class="muted">${t('form.model.nothingYet')} ${t('form.model.draftKept')}</p>
     <details class="model-questions"><summary>${t('form.model.questionsTitle', { n: answerCount(model) })}</summary><ul class="model-list">${rows}</ul></details>
-    <div class="sticky-bar"><button id="modelCreate" type="button" class="primary" data-model="create">${t('form.model.createBtn')}</button><p id="model-msg" class="muted" role="status" aria-live="polite"></p></div>`;
+    <div class="sticky-bar"><button id="modelCreate" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-model="create">${t('form.model.createBtn')}</button><p id="model-msg" class="muted" role="status" aria-live="polite"></p></div>`;
   showStartView('model');
   return true;
 }
@@ -703,8 +705,8 @@ export function renderModelDraftNotice() {
   if (!model) { el.innerHTML = ''; return; }
   const t = (k, v) => I18n.t(k, v);
   el.innerHTML = `<span>${t('form.model.draftNotice', { name: esc(pick(model.nom, I18n.language)), table: esc(draft.table) })}</span>
-    <span class="start-draft-actions"><button type="button" class="qf-link" data-draft="resume">${t('form.model.draftResume')}</button>
-    <button type="button" class="qf-link" data-draft="discard">${t('form.model.draftDiscard')}</button></span>`;
+    <span class="start-draft-actions"><button type="button" class="gf-btn gf-btn-sm" data-draft="resume">${t('form.model.draftResume')}</button>
+    <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet" data-draft="discard">${t('form.model.draftDiscard')}</button></span>`;
 }
 $('start-draft').addEventListener('click', (e) => {
   const el = e.target.closest('[data-draft]');
@@ -731,11 +733,11 @@ export async function createFormFromModel() {
   const model = findModel(currentModelId);
   const msg = $('model-msg');
   const btn = $('modelCreate');
-  if (!model || !msg || btn.disabled || state.generating) return; // un seul clic à la fois (le bouton et la touche Entrée viennent ici tous les deux)
+  if (!model || !msg || isGrey(btn) || state.generating) return; // un seul clic à la fois (le bouton et la touche Entrée viennent ici tous les deux)
   const wanted = $('modelTable').value.trim();
   if (!wanted) { msg.innerHTML = `<span class="err">${I18n.t('form.model.needTable')}</span>`; return; }
   const lang = I18n.language;
-  btn.disabled = true;
+  busy(btn, I18n.t('form.model.creating'));
   msg.textContent = I18n.t('form.model.creating');
   try {
     await ensureFormulairesTable();
@@ -760,7 +762,7 @@ export async function createFormFromModel() {
   } catch (e) {
     msg.innerHTML = `<span class="err">${I18n.t('form.model.failed', { message: esc(e.message) })}</span>`;
   } finally {
-    btn.disabled = false;
+    busy(btn, '');
   }
 }
 
@@ -782,9 +784,28 @@ async function seedFromModel(model, tableId, lang) {
 
 // ───────────────────────── Éditeur : onglets Questions / Réponses / Paramètres ─────────────────────────
 const EDITOR_TABS = { questions: 'tab-questions', responses: 'tab-responses', settings: 'tab-settings' };
+// Les onglets du kit (consigne GFS 047) : flèches, Début et Fin, un seul arrêt de Tab. `data-i18n` les fait suivre un changement de langue comme le reste de la page.
+const editorTabs = Components.tabs({
+  label: I18n.t('form.tabs.label'),
+  active: 'questions',
+  tabs: Object.entries(EDITOR_TABS).map(([id, panel]) => ({ id, label: I18n.t(`form.tabs.${id}`), domId: `etab-${id}`, panel })),
+  onChoose: (tab) => { if (tab !== state.editorTab) pickEditorTab(tab); },
+});
+editorTabs.element.dataset.i18nAria = 'form.tabs.label';
+Object.keys(EDITOR_TABS).forEach((id) => {
+  const el = editorTabs.element.querySelector(`#etab-${id}`);
+  el.dataset.etab = id;
+  el.dataset.i18n = `form.tabs.${id}`;
+});
+$('editor-tabs').append(editorTabs.element);
+// L'onglet que la PERSONNE choisit : showConfig() n'écrasera plus ce choix.
+function pickEditorTab(tab) {
+  state.editorTabPicked = true;
+  showEditorTab(tab);
+}
 export function showEditorTab(tab) {
   state.editorTab = tab;
-  $('editor').querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('active', b.dataset.etab === tab));
+  editorTabs.choose(tab);
   Object.entries(EDITOR_TABS).forEach(([t, id]) => $(id).classList.toggle('hidden', t !== tab));
   if (tab === 'responses') loadResponsesSummary();
   // Le logo est un éditeur d'image, monté par fillAppearanceFields : les chemins qui ouvrent l'éditeur sans la remplir
@@ -793,12 +814,11 @@ export function showEditorTab(tab) {
   // Générateur de lien prérempli (prefill-builder.js) : relit les champs natifs ouverts au préremplissage à chaque visite.
   if (tab === 'settings') loadPrefillBuilder();
 }
-$('editor').addEventListener('click', (e) => {
+// Un clic sur l'onglet DÉJÀ choisi le relit (les réponses, le générateur de lien), et vaut comme un choix ; le kit n'appelle `onChoose` que quand l'onglet change.
+editorTabs.element.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-etab]');
-  if (!btn) return;
-  state.editorTabPicked = true; // voir showConfig() : ne plus jamais écraser un choix explicite
-  showEditorTab(btn.dataset.etab);
-});
+  if (btn) pickEditorTab(btn.dataset.etab);
+}, true);
 
 // Synthèse lisible des réponses (V2 de la feuille de route, demandée par Antoine le 21 oct) :
 // jusqu'à ce nombre de réponses les plus récentes sont reconstituées en clair, le reste reste
@@ -879,13 +899,19 @@ function formatResponseValue(q, raw, refLabelMaps) {
 // ces tables secondaires sont nommées plutôt que silencieusement ignorées.
 export async function loadResponsesSummary() {
   const el = $('responses-summary');
-  if (!state.mainTableIdCache) { el.textContent = I18n.t('form.editor.noFormLinkedYet'); return; }
+  const emptyResponses = (text, action) => el.replaceChildren(Components.emptyState({ icon: iconNode(ICONS.table), title: I18n.t('form.responses.emptyTitle'), text, action }));
+  if (!state.mainTableIdCache) { emptyResponses(I18n.t('form.editor.noFormLinkedYet')); return; }
   el.classList.remove('muted');
   el.textContent = I18n.t('form.loadingGeneric');
   try {
     const data = await fetchMeta(state.mainTableIdCache);
     const ids = data.id || [];
     const count = ids.length;
+    if (!count) {
+      emptyResponses(I18n.t('form.responses.emptyText', { table: state.mainTableIdCache }),
+        Components.button({ label: I18n.t('form.responses.emptyBtn'), size: 'lg', onClick: () => pickEditorTab('settings') }));
+      return;
+    }
     const mainQuestions = state.cfgQuestions.filter(q => !LAYOUT_KINDS.has(q.kind) && (q.writeTable || state.mainTableIdCache) === state.mainTableIdCache);
     const secondaryTables = [...new Set(state.cfgQuestions.filter(q => !LAYOUT_KINDS.has(q.kind) && q.writeTable && q.writeTable !== state.mainTableIdCache).map(q => q.writeTable))];
 
@@ -986,8 +1012,8 @@ export function cardShell(q) {
       <span class="qgrip" draggable="true" title="${esc(I18n.t('form.editor.dragToReorder'))}">${ICONS.grip}</span>
       <span class="qcard-new-flag">${ICONS.plus}<span>${I18n.t('form.editor.newQuestionFlag')}</span></span>
       <div class="qcard-order">
-        <button type="button" class="icon-btn" data-move="up" title="${esc(I18n.t('form.editor.moveUp'))}">${ICONS.arrowUp}</button>
-        <button type="button" class="icon-btn" data-move="down" title="${esc(I18n.t('form.editor.moveDown'))}">${ICONS.arrowDown}</button>
+        <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet icon-btn" data-move="up" title="${esc(I18n.t('form.editor.moveUp'))}">${ICONS.arrowUp}</button>
+        <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet icon-btn" data-move="down" title="${esc(I18n.t('form.editor.moveDown'))}">${ICONS.arrowDown}</button>
       </div>
       ${cardHeadToggleHtml(`qcard-body-${id}`)}
     </div>
@@ -1130,10 +1156,18 @@ function syncCardOrder() {
       list.append(draft);
     }
     if (next === card) next = card.nextElementSibling; else list.insertBefore(card, next);
-    card.querySelector('[data-move="up"]').disabled = i === 0;
-    card.querySelector('[data-move="down"]').disabled = i === total - 1;
+    grey(card.querySelector('[data-move="up"]'), i === 0 ? I18n.t('form.editor.alreadyFirst') : '');
+    grey(card.querySelector('[data-move="down"]'), i === total - 1 ? I18n.t('form.editor.alreadyLast') : '');
   });
-  $('qlist-empty').classList.toggle('hidden', !!list.querySelector('.qcard:not(.qcard-native)'));
+  showEmptyList();
+}
+
+// Aucune ligne du tout (ni question, ni champ natif) : l'écran vide du kit, au-dessus d'« Ajouter une question » qui est son bouton.
+function showEmptyList() {
+  const el = $('qlist-empty');
+  const empty = !$('qlist').querySelector('.qcard');
+  el.classList.toggle('hidden', !empty);
+  if (empty) el.replaceChildren(Components.emptyState({ icon: iconNode(ICONS.list), title: I18n.t('form.questions.emptyTitle'), text: I18n.t('form.questions.emptyText') }));
 }
 
 // Redessine toute la liste depuis `state.cfgQuestions`. Une carte qui porte une saisie pas enregistrée (y compris une question
@@ -1249,7 +1283,7 @@ export async function moveQuestion(id, dir) {
     syncCardOrder();
     window.scrollBy(0, card.getBoundingClientRect().top - top);
     const arrow = card.querySelector(`[data-move="${dir}"]`);
-    if (arrow.disabled) card.querySelector(`[data-move="${dir === 'up' ? 'down' : 'up'}"]`).focus({ preventScroll: true });
+    if (isGrey(arrow)) card.querySelector(`[data-move="${dir === 'up' ? 'down' : 'up'}"]`).focus({ preventScroll: true });
   }
   await saveConfig(state.options.publicUrl, state.options.viewRef);
 }
@@ -1324,21 +1358,21 @@ function imageEditorHtml(image, { sizes = true } = {}) {
     <div class="qf-image-editor">
       <div class="qf-image-preview ${hasImage ? '' : 'hidden'}">
         <img class="qf-image-thumb" src="${hasImage ? image.dataUrl : ''}" alt="">
-        ${sizes ? `<div class="qf-image-size">
-          ${IMAGE_WIDTH_PRESETS.map(w => `<button type="button" class="qf-image-size-btn${(image?.width || IMAGE_DEFAULT_WIDTH) === w ? ' active' : ''}" data-w="${w}">${I18n.t(`form.editor.imageSize.${w}`)}</button>`).join('')}
+        ${sizes ? `<div class="seg qf-image-size">
+          ${IMAGE_WIDTH_PRESETS.map(w => `<button type="button" class="seg-btn qf-image-size-btn${(image?.width || IMAGE_DEFAULT_WIDTH) === w ? ' active' : ''}" data-w="${w}">${I18n.t(`form.editor.imageSize.${w}`)}</button>`).join('')}
         </div>` : ''}
-        <button type="button" class="icon-btn danger qf-image-remove" title="${esc(I18n.t('form.editor.imageRemoveTitle'))}">${ICONS.trash}</button>
+        <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet icon-btn danger qf-image-remove" title="${esc(I18n.t('form.editor.imageRemoveTitle'))}">${ICONS.trash}</button>
       </div>
       <div class="qf-image-actions ${hasImage ? 'hidden' : ''}">
-        <button type="button" class="qf-link qf-image-paste">${ICONS.image}<span>${I18n.t('form.editor.imagePasteBtn')}</span></button>
-        <button type="button" class="qf-link qf-image-pick">${ICONS.paperclip}<span>${I18n.t('form.editor.imagePickBtn')}</span></button>
+        <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet qf-image-paste">${ICONS.image}<span>${I18n.t('form.editor.imagePasteBtn')}</span></button>
+        <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet qf-image-pick">${ICONS.paperclip}<span>${I18n.t('form.editor.imagePickBtn')}</span></button>
       </div>
       <p class="qf-image-msg muted"></p>
       <div class="qf-image-picker hidden">
         <div class="qf-image-picker-row"><label class="qf-field-label">${I18n.t('form.editor.imagePickTableLabel')}</label><div class="combo-host" data-img-combo="imgTable"></div></div>
         <div class="qf-image-picker-row"><label class="qf-field-label">${I18n.t('form.editor.imagePickColLabel')}</label><div class="combo-host" data-img-combo="imgCol"></div></div>
         <div class="qf-image-picker-files"></div>
-        <button type="button" class="qf-cancel qf-image-picker-cancel">${I18n.t('kit.cancel')}</button>
+        <button type="button" class="gf-btn gf-btn-sm qf-cancel qf-image-picker-cancel">${I18n.t('kit.cancel')}</button>
       </div>
     </div>`;
 }
@@ -1365,7 +1399,7 @@ function wireImageEditor(body, q, tableItems, { logo = false } = {}) {
     actions.classList.toggle('hidden', !!image);
     if (image) {
       thumb.src = image.dataUrl;
-      body.querySelectorAll('.qf-image-size-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.w) === image.width));
+      markChoice(body.querySelectorAll('.qf-image-size-btn'), b => Number(b.dataset.w) === image.width);
     }
     body._autoSave?.();
   };
@@ -1453,7 +1487,7 @@ function wireKindSelector(body, kind, displayMode) {
     const kindDef = KINDS.find(x => x.id === k) || KINDS[0];
     body.querySelector('.qtype-pill-icon').innerHTML = kindDef.icon;
     body.querySelector('.qtype-pill-label').textContent = kindLabel(kindDef.id);
-    body.querySelectorAll('.qtype-opt').forEach(b => b.classList.toggle('active', b.dataset.kind === k));
+    markChoice(body.querySelectorAll('.qtype-opt'), b => b.dataset.kind === k);
     body.querySelector('.qf-choice-fields').classList.toggle('hidden', !TABLE_SOURCED_KINDS.has(k));
     body.querySelector('.qf-fixed-options').classList.toggle('hidden', !FIXED_LIST_KINDS.has(k));
     body.querySelector('.qf-other-option').classList.toggle('hidden', k !== 'select' && k !== 'multiselect');
@@ -1483,22 +1517,47 @@ function wireKindSelector(body, kind, displayMode) {
   };
   setKind(kind);
 
-  // Sélecteur de type compact : une pastille (icône + libellé du type actuel) ouvre un petit
-  // popover d'icônes au clic, plutôt que la grille complète toujours affichée — c'est ce qui
-  // rendait chaque carte immense. Le popover reste dans le DOM (juste masqué en CSS) : les tests
-  // hors-ligne cliquent directement sur [data-kind], qu'il soit visible ou non.
+  // Le type de la question : un bouton (icône et nom du type actuel) ouvre la liste des types, chacun avec son nom (audit du 23 déc 2026 : les icônes seules se
+  // devinaient mal). Elle reste dans le DOM, juste masquée : les tests hors-ligne cliquent directement sur [data-kind], qu'elle soit ouverte ou non.
   const typePillWrap = body.querySelector('.qtype-pill-wrap');
   const typePopover = body.querySelector('.qtype-popover');
-  body.querySelector('.qtype-pill').addEventListener('click', () => typePopover.classList.toggle('hidden'));
+  const typePill = body.querySelector('.qtype-pill');
+  const typeOpts = [...body.querySelectorAll('.qtype-opt')];
+  if (!mapFeatureEnabled() && kind !== 'map') grey(typeOpts.find(b => b.dataset.kind === 'map'), I18n.t('form.editor.mapDisabledTitle'));
+  const openTypes = (open) => {
+    typePopover.classList.toggle('hidden', !open);
+    typePill.setAttribute('aria-expanded', String(open));
+    if (open) typePopover.scrollIntoView({ block: 'nearest' }); // ouverte en bas de l'écran, la liste passerait dessous
+  };
+  typePill.addEventListener('click', () => openTypes(typePopover.classList.contains('hidden')));
   typePillWrap.addEventListener('focusout', (e) => {
-    if (!typePillWrap.contains(e.relatedTarget)) typePopover.classList.add('hidden');
+    if (!typePillWrap.contains(e.relatedTarget)) openTypes(false);
   });
-  body.querySelectorAll('.qtype-opt').forEach(b => b.addEventListener('click', () => {
+  typePillWrap.addEventListener('keydown', (e) => {
+    if (typePopover.classList.contains('hidden')) {
+      if (e.key !== 'ArrowDown') return;
+      openTypes(true);
+      typeOpts.find(b => b.classList.contains('active')).focus();
+    } else if (e.key === 'Escape') {
+      openTypes(false);
+      typePill.focus();
+    } else {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      const at = typeOpts.indexOf(document.activeElement);
+      const next = at < 0 ? typeOpts.findIndex(b => b.classList.contains('active')) : (at + step + typeOpts.length) % typeOpts.length;
+      typeOpts[next].focus();
+    }
+    e.preventDefault();
+  });
+  typeOpts.forEach(b => b.addEventListener('click', () => {
     setKind(b.dataset.kind);
-    typePopover.classList.add('hidden');
+    const hadFocus = typePopover.contains(document.activeElement);
+    openTypes(false);
+    if (hadFocus) typePill.focus({ preventScroll: true }); // le bouton cliqué vient de disparaître : le clavier reprend là où la liste s'est ouverte
   }));
 
-  const setDisplay = (d) => body.querySelectorAll('.qf-display-btn').forEach(b => b.classList.toggle('active', b.dataset.display === d));
+  const setDisplay = (d) => markChoice(body.querySelectorAll('.qf-display-btn'), b => b.dataset.display === d);
   setDisplay(displayMode);
   body.querySelectorAll('.qf-display-btn').forEach(b => b.addEventListener('click', () => setDisplay(b.dataset.display)));
 }
@@ -1544,7 +1603,7 @@ async function wireConditionEditor(body, q, condCandidates) {
 
   function setCondMode(m) {
     condMode = m;
-    condModeEl.querySelectorAll('.qf-cond-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+    markChoice(condModeEl.querySelectorAll('.qf-cond-mode-btn'), b => b.dataset.mode === m);
   }
 
   // Reconstruit la cellule "égale" de la règle i selon le TYPE de la question source choisie :
@@ -1589,7 +1648,7 @@ async function wireConditionEditor(body, q, condCandidates) {
       <div class="qf-cond-rule" data-idx="${i}">
         <div class="qf-cond-rule-head">
           <label>${I18n.t('form.editor.showIfLabel')}</label>
-          ${condRules.length > 1 ? `<button type="button" class="icon-btn danger qf-cond-remove" data-idx="${i}" title="${esc(I18n.t('form.editor.removeCondition'))}">${ICONS.trash}</button>` : ''}
+          ${condRules.length > 1 ? `<button type="button" class="gf-btn gf-btn-sm gf-btn-quiet icon-btn danger qf-cond-remove" data-idx="${i}" title="${esc(I18n.t('form.editor.removeCondition'))}">${ICONS.trash}</button>` : ''}
         </div>
         <select class="qf-condQ" data-idx="${i}"><option value="">${I18n.t('form.editor.pickQuestionOption')}</option>${condCandidates.map(c => `<option value="${c.id}" ${c.id === r.questionId ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select>
         <label>${I18n.t('form.editor.equalsLabel')}</label><div class="qf-cond-value" data-idx="${i}"></div>
@@ -1824,17 +1883,13 @@ export async function renderCardBody(id, body) {
     <textarea id="qf-desc-long-${id}" class="qf-desc-long hidden" rows="4" placeholder="${esc(I18n.t('form.editor.blockContentPlaceholder'))}">${esc(q?.description || '')}</textarea>
     ${imageEditorHtml(q?.image)}
     <div class="qtype-pill-wrap">
-      <button type="button" class="qtype-pill" data-role="type-toggle">
+      <button type="button" class="gf-btn gf-btn-sm qtype-pill" data-role="type-toggle" aria-haspopup="true" aria-expanded="false">
         <span class="qtype-pill-icon">${currentKind.icon}</span>
         <span class="qtype-pill-label">${esc(kindLabel(currentKind.id))}</span>
         ${ICONS.chevronDown}
       </button>
-      <div class="qtype-popover hidden">
-        ${KINDS.map(k => {
-          const disabled = k.id === 'map' && k.id !== kind && !mapFeatureEnabled();
-          const title = disabled ? I18n.t('form.editor.mapDisabledTitle') : kindLabel(k.id);
-          return `<button type="button" class="qtype-opt${k.id === kind ? ' active' : ''}${disabled ? ' qtype-opt-disabled' : ''}" data-kind="${k.id}" title="${esc(title)}" ${disabled ? 'disabled' : ''}>${k.icon}</button>`;
-        }).join('')}
+      <div class="qtype-popover hidden" role="group" aria-label="${esc(I18n.t('form.editor.typeListAria'))}">
+        ${KINDS.map(k => `<button type="button" class="qtype-opt${k.id === kind ? ' active' : ''}" data-kind="${k.id}" aria-pressed="${k.id === kind}">${k.icon}<span>${esc(kindLabel(k.id))}</span></button>`).join('')}
       </div>
     </div>
     <div class="qf-choice-fields hidden">
@@ -1849,9 +1904,9 @@ export async function renderCardBody(id, body) {
         <span>${I18n.t('form.editor.allowOtherOption')}</span>
       </label>
     </div>
-    <div class="qf-display-mode hidden">
-      <button type="button" class="qf-display-btn" data-display="dropdown" title="${esc(I18n.t('form.editor.displayDropdown'))}">${ICONS.list}</button>
-      <button type="button" class="qf-display-btn" data-display="radio" title="${esc(I18n.t('form.editor.displayRadio'))}">${ICONS.radio}</button>
+    <div class="seg qf-display-mode hidden">
+      <button type="button" class="seg-btn qf-display-btn" data-display="dropdown" title="${esc(I18n.t('form.editor.displayDropdown'))}">${ICONS.list}</button>
+      <button type="button" class="seg-btn qf-display-btn" data-display="radio" title="${esc(I18n.t('form.editor.displayRadio'))}">${ICONS.radio}</button>
     </div>
     <div class="qf-scale-fields hidden">
       <label class="qf-field-label">${I18n.t('form.editor.valuesLabel')}</label>
@@ -1870,7 +1925,7 @@ export async function renderCardBody(id, body) {
       <div class="qf-write-col-field">
         <label class="qf-field-label">${I18n.t('form.editor.destColumnLabel')}</label><div class="combo-host" data-combo="writeCol"></div>
       </div>
-      <button type="button" class="qf-link" data-reveal="table">${ICONS.settings}<span>${I18n.t('form.editor.writeToOtherTable')}</span></button>
+      <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet" data-reveal="table">${ICONS.settings}<span>${I18n.t('form.editor.writeToOtherTable')}</span></button>
       <div class="qf-table-override ${tableOverrideOpen ? '' : 'hidden'}">
         <label class="qf-field-label">${I18n.t('form.editor.destTableLabel')}</label><div class="combo-host" data-combo="writeTable"></div>
         <p class="qf-choice-table-hint muted hidden">${I18n.t('form.editor.choiceTableHint')}</p>
@@ -1883,17 +1938,17 @@ export async function renderCardBody(id, body) {
     <p class="qf-attachments-hint muted hidden">${I18n.t('form.editor.attachmentsHint')}</p>
     <p class="qf-signature-hint muted hidden">${I18n.t('form.editor.signatureHint')}</p>
     <p class="qf-map-hint muted hidden">${I18n.t('form.editor.mapHint')}</p>
-    <button type="button" class="qf-link" data-reveal="condition">${ICONS.branch}<span>${I18n.t('form.editor.conditionButton')}</span></button>
+    <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet" data-reveal="condition">${ICONS.branch}<span>${I18n.t('form.editor.conditionButton')}</span></button>
     <div class="qf-condition ${conditionOpen ? '' : 'hidden'}">
-      <div class="qf-cond-mode hidden">
-        <button type="button" class="qf-cond-mode-btn" data-mode="all">${I18n.t('form.editor.condModeAll')}</button>
-        <button type="button" class="qf-cond-mode-btn" data-mode="any">${I18n.t('form.editor.condModeAny')}</button>
+      <div class="seg qf-cond-mode hidden">
+        <button type="button" class="seg-btn qf-cond-mode-btn" data-mode="all">${I18n.t('form.editor.condModeAll')}</button>
+        <button type="button" class="seg-btn qf-cond-mode-btn" data-mode="any">${I18n.t('form.editor.condModeAny')}</button>
       </div>
       <div class="qf-cond-rules"></div>
-      <button type="button" class="qf-link qf-cond-add">${ICONS.plus}<span>${I18n.t('form.editor.addCondition')}</span></button>
+      <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet qf-cond-add">${ICONS.plus}<span>${I18n.t('form.editor.addCondition')}</span></button>
     </div>
     ${state.options?.internalMode ? `
-    <button type="button" class="qf-link" data-reveal="reserved">${ICONS.lock}<span>${I18n.t('form.editor.reservedButton')}</span></button>
+    <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet" data-reveal="reserved">${ICONS.lock}<span>${I18n.t('form.editor.reservedButton')}</span></button>
     <div class="qf-reserved ${q?.reservedTo?.length ? '' : 'hidden'}">
       <label for="qf-reserved-${id}" class="qf-field-label">${I18n.t('form.editor.reservedLabel')}</label>
       <textarea id="qf-reserved-${id}" class="qf-reserved-emails" rows="3" placeholder="${esc(I18n.t('form.editor.reservedPlaceholder'))}">${esc((q?.reservedTo || []).join('\n'))}</textarea>
@@ -1915,10 +1970,10 @@ export async function renderCardBody(id, body) {
     <p class="qf-msg muted"></p>
     <div class="qcard-footer">
       <div class="qcard-footer-left">
-        ${!isNew ? `<button type="button" class="icon-btn" data-dup title="${esc(I18n.t('form.editor.duplicateTitle'))}">${ICONS.copy}</button><button type="button" class="icon-btn danger" data-del title="${esc(I18n.t('form.editor.deleteTitle'))}">${ICONS.trash}</button>` : ''}
+        ${!isNew ? `<button type="button" class="gf-btn gf-btn-sm gf-btn-quiet icon-btn" data-dup title="${esc(I18n.t('form.editor.duplicateTitle'))}">${ICONS.copy}</button><button type="button" class="gf-btn gf-btn-sm gf-btn-quiet icon-btn danger" data-del title="${esc(I18n.t('form.editor.deleteTitle'))}">${ICONS.trash}</button>` : ''}
       </div>
       <div class="qcard-footer-right ${isNew ? '' : 'hidden'}">
-        <button type="button" class="qf-cancel">${I18n.t('kit.cancel')}</button>
+        <button type="button" class="gf-btn gf-btn-sm qf-cancel">${I18n.t('kit.cancel')}</button>
       </div>
     </div>`;
 
@@ -2190,7 +2245,7 @@ function nativeFieldCardHtml(fieldId, fl) {
       ${kind || acceptable ? `<div class="qcard-footer">
         <div class="qcard-footer-left">${acceptBox}</div>
         <div class="qcard-footer-right">
-          ${kind ? `<button type="button" class="qf-link" data-native-customize="${fieldId}">${ICONS.settings}<span>${I18n.t('form.editor.customizeNativeFieldBtn')}</span></button>` : ''}
+          ${kind ? `<button type="button" class="gf-btn gf-btn-sm" data-native-customize="${fieldId}">${ICONS.settings}<span>${I18n.t('form.editor.customizeNativeFieldBtn')}</span></button>` : ''}
         </div>
       </div>` : ''}
     </div>
@@ -2262,6 +2317,7 @@ async function renderNativeFieldCards(list) {
     const open = cardByKey(state.expandedId);
     if (open) markCardOpen(open, true); else state.expandedId = null;
   }
+  showEmptyList();
   list.querySelectorAll('[data-native-customize]').forEach(btn => {
     btn.addEventListener('click', () => customizeNativeField(btn.dataset.nativeCustomize));
   });

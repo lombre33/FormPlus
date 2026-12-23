@@ -46,6 +46,7 @@
      [data-gfs-pending] avant la première image - voir js/gfs-pending.js. -->
 <script src="js/gfs-pending.js"></script>
 <link rel="stylesheet" href="../kit/css/tokens.css">
+<link rel="stylesheet" href="../kit/css/composants.css">
 <link rel="stylesheet" href="../kit/css/windows.css">
 <link rel="stylesheet" href="../kit/css/names-update.css">
 <link rel="stylesheet" href="css/widget.css">
@@ -73,22 +74,22 @@
             <span class="start-tile-desc" data-i18n="form.start.scratchDesc">Créer un formulaire natif vide, juste pour obtenir son adresse de partage.</span>
           </button>
         </div>
-        <button type="button" class="qf-link start-alt" data-startgo="link" data-i18n="form.start.haveLink">Vous avez déjà un lien de formulaire ?</button>
+        <button type="button" class="gf-btn gf-btn-quiet start-alt" data-startgo="link" data-i18n="form.start.haveLink">Vous avez déjà un lien de formulaire ?</button>
       </div>
 
       <div id="start-panel-existing" class="hidden">
-        <button type="button" class="qf-link start-back" data-startgo="choices" data-i18n="form.start.back">‹ Changer de méthode</button>
+        <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet start-back" data-startgo="choices" data-i18n="form.start.back">‹ Changer de méthode</button>
         <label for="formPicker" data-i18n="form.start.pickLabel">Formulaire natif trouvé dans ce document</label>
         <select id="formPicker"><option value="" data-i18n="form.loadingGeneric">Chargement…</option></select>
         <p id="formPicker-msg" class="muted"></p>
       </div>
 
       <div id="start-panel-scratch" class="hidden">
-        <button type="button" class="qf-link start-back" data-startgo="choices" data-i18n="form.start.back">‹ Changer de méthode</button>
+        <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet start-back" data-startgo="choices" data-i18n="form.start.back">‹ Changer de méthode</button>
         <label data-i18n="form.scratch.tableLabel">Table qui recevra les réponses</label>
-        <div class="seg-toggle">
-          <button type="button" class="seg-toggle-btn" data-scratchmode="new" data-i18n="form.scratch.newTableOpt">Nouvelle table (vide)</button>
-          <button type="button" class="seg-toggle-btn" data-scratchmode="existing" data-i18n="form.scratch.existingTableOpt">Table existante</button>
+        <div class="seg">
+          <button type="button" class="seg-btn" data-scratchmode="new" data-i18n="form.scratch.newTableOpt">Nouvelle table (vide)</button>
+          <button type="button" class="seg-btn" data-scratchmode="existing" data-i18n="form.scratch.existingTableOpt">Table existante</button>
         </div>
         <div id="scratch-new-fields" style="margin-top:10px">
           <label for="scratchTable" data-i18n="form.scratch.newNameLabel">Nom de la nouvelle table, réponses par défaut</label>
@@ -100,7 +101,7 @@
           <div class="combo-host" data-combo="scratchExisting"></div>
           <p class="muted" style="margin-top:4px" data-i18n="form.scratch.existingHint">FormPlus crée un formulaire natif vide sur cette page, relié à cette table existante.</p>
         </div>
-        <button id="scratchCreate" type="button" class="primary" style="margin-top:10px" data-i18n="form.scratch.createBtn">Créer un formulaire natif vide</button>
+        <button id="scratchCreate" type="button" class="gf-btn gf-btn-lg gf-btn-primary" style="margin-top:10px" data-i18n="form.scratch.createBtn">Créer un formulaire natif vide</button>
         <p id="scratch-msg" class="muted"></p>
       </div>
 
@@ -111,12 +112,12 @@
       <div id="start-panel-model" class="hidden"></div>
 
       <div id="start-panel-link" class="hidden">
-        <button type="button" class="qf-link start-back" data-startgo="choices" data-i18n="form.start.back">‹ Changer de méthode</button>
+        <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet start-back" data-startgo="choices" data-i18n="form.start.back">‹ Changer de méthode</button>
         <label for="link" data-i18n="form.link.label">Lien du formulaire (bouton « Copier le lien » du formulaire)</label>
         <div class="row">
           <input id="link" type="url" placeholder="https://grist.numerique.gouv.fr/o/mon-equipe/forms/CLE/12">
-          <button id="paste" type="button" data-i18n="form.link.pasteBtn" data-i18n-title="form.link.pasteTitle" title="Lire le presse-papiers">Coller</button>
-          <button id="generate" type="button" class="primary" data-i18n="form.link.generateBtn">Générer l'adresse</button>
+          <button id="paste" type="button" class="gf-btn gf-btn-lg" data-i18n="form.link.pasteBtn" data-i18n-title="form.link.pasteTitle" title="Lire le presse-papiers">Coller</button>
+          <button id="generate" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="form.link.generateBtn">Générer l'adresse</button>
         </div>
         <p id="cfg-msg" class="muted"></p>
       </div>
@@ -124,66 +125,63 @@
 
     <div class="card hidden" id="editor">
       <div id="nolink-banner" class="nolink-banner hidden" role="status"></div>
-      <div class="tabbar">
-        <button type="button" class="tabbtn" data-etab="questions" data-i18n="form.tabs.questions">Questions</button>
-        <button type="button" class="tabbtn" data-etab="responses" data-i18n="form.tabs.responses">Réponses</button>
-        <button type="button" class="tabbtn" data-etab="settings" data-i18n="form.tabs.settings">Paramètres</button>
-      </div>
+      <!-- Onglets Questions, Réponses, Paramètres : ceux du kit (Components.tabs), posés par config-editor.js. -->
+      <div id="editor-tabs"></div>
 
-      <div id="tab-questions" class="tabpanel">
+      <div id="tab-questions" class="tabpanel" role="tabpanel" aria-labelledby="etab-questions">
         <div id="qlist"></div>
-        <p id="qlist-empty" class="empty-hint hidden" data-i18n="form.questions.empty">Aucune question supplémentaire pour l'instant.</p>
-        <div class="qadd-bar"><button id="qadd" type="button" class="add-question-btn" data-i18n-aria="form.main.addQuestionBtn" aria-label="Ajouter une question"></button></div>
+        <div id="qlist-empty" class="hidden"></div>
+        <div class="qadd-bar"><button id="qadd" type="button" class="gf-btn gf-btn-lg add-question-btn" data-i18n-aria="form.main.addQuestionBtn" aria-label="Ajouter une question"></button></div>
         <div class="row">
-          <button id="qreset" type="button" class="qf-link" data-i18n-aria="form.main.resetBtn" aria-label="Réinitialiser les questions"></button>
+          <button id="qreset" type="button" class="gf-btn gf-btn-sm gf-btn-quiet" data-i18n-aria="form.main.resetBtn" aria-label="Réinitialiser les questions"></button>
         </div>
         <p id="import-msg" class="muted"></p>
       </div>
 
-      <div id="tab-responses" class="tabpanel hidden">
+      <div id="tab-responses" class="tabpanel hidden" role="tabpanel" aria-labelledby="etab-responses">
         <div id="responses-summary" class="muted" data-i18n="form.loadingGeneric">Chargement…</div>
       </div>
 
-      <div id="tab-settings" class="tabpanel hidden">
-        <h3 data-i18n="form.settings.urlHeading">Adresse à diffuser</h3>
+      <div id="tab-settings" class="tabpanel hidden" role="tabpanel" aria-labelledby="etab-settings">
+        <h3 class="gf-section-title" data-i18n="form.settings.urlHeading">Adresse à diffuser</h3>
         <p class="muted" data-i18n="form.settings.urlDesc">Sur le domaine Grist, sans compte, sans règle d'accès. Le répondant ne peut lire aucune réponse.</p>
         <p class="muted">
-          <button type="button" class="qf-link" id="change-source-btn" data-i18n="form.settings.changeSourceBtn">Changer de formulaire source</button>
+          <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet" id="change-source-btn" data-i18n="form.settings.changeSourceBtn">Changer de formulaire source</button>
         </p>
         <div class="url" id="public-url"></div>
         <p id="url-pending" class="muted hidden" data-i18n="form.settings.urlPending">L'adresse à diffuser apparaîtra ici dès que le lien du formulaire publié sera collé (voir le bandeau en haut).</p>
         <div class="row" style="margin-top:10px">
-          <button id="copy" type="button" class="primary" data-i18n="form.settings.copyBtn">Copier l'adresse</button>
-          <button id="open" type="button" data-i18n="form.settings.openBtn">Ouvrir dans un nouvel onglet</button>
-          <button id="done" type="button" data-i18n="form.settings.doneBtn">Voir le formulaire</button>
-          <button id="qrToggle" type="button" class="icon-btn" data-i18n-title="form.settings.qrTitle" title="QR code"></button>
+          <button id="copy" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="form.settings.copyBtn">Copier l'adresse</button>
+          <button id="open" type="button" class="gf-btn gf-btn-lg" data-i18n="form.settings.openBtn">Ouvrir dans un nouvel onglet</button>
+          <button id="done" type="button" class="gf-btn gf-btn-lg" data-i18n="form.settings.doneBtn">Voir le formulaire</button>
+          <button id="qrToggle" type="button" class="gf-btn gf-btn-lg icon-btn" data-i18n-title="form.settings.qrTitle" title="QR code"></button>
         </div>
         <div id="qrPanel" class="hidden" style="margin-top:12px">
           <div id="qrCanvas"></div>
           <div class="row" style="margin-top:10px">
-            <button id="qrDownload" type="button" data-i18n="form.settings.qrDownloadBtn">Télécharger le QR code</button>
+            <button id="qrDownload" type="button" class="gf-btn gf-btn-lg" data-i18n="form.settings.qrDownloadBtn">Télécharger le QR code</button>
           </div>
         </div>
         <p id="page-check" class="muted" style="margin-top:10px"></p>
 
         <hr class="divider">
 
-        <h3 data-i18n="form.prefill.heading">Lien prérempli</h3>
+        <h3 class="gf-section-title" data-i18n="form.prefill.heading">Lien prérempli</h3>
         <p class="muted" data-i18n="form.prefill.desc">Préparez une adresse dont certaines réponses sont déjà remplies.</p>
         <p id="prefill-empty" class="muted hidden" data-i18n="form.prefill.empty"></p>
         <div id="prefill-builder"></div>
         <div id="prefill-result" class="hidden">
           <div class="url" id="prefill-url"></div>
           <div class="row" style="margin-top:10px">
-            <button id="prefill-copy" type="button" class="primary" data-i18n="form.prefill.copyBtn">Copier le lien prérempli</button>
-            <button id="prefill-open" type="button" data-i18n="form.prefill.openBtn">Ouvrir</button>
+            <button id="prefill-copy" type="button" class="gf-btn gf-btn-lg" data-i18n="form.prefill.copyBtn">Copier le lien prérempli</button>
+            <button id="prefill-open" type="button" class="gf-btn gf-btn-lg" data-i18n="form.prefill.openBtn">Ouvrir</button>
           </div>
           <p class="muted" data-i18n="form.prefill.syntax"></p>
         </div>
 
         <hr class="divider">
 
-        <h3 data-i18n="form.appearance.heading">Apparence et personnalisation</h3>
+        <h3 class="gf-section-title" data-i18n="form.appearance.heading">Apparence et personnalisation</h3>
         <p class="muted" data-i18n="form.appearance.desc">Facultatif. Sans réglage, le formulaire garde le titre du formulaire natif et le thème sobre par défaut.</p>
         <label for="opt-title" data-i18n="form.appearance.titleLabel">Titre du formulaire</label>
         <input id="opt-title" type="text" data-i18n-placeholder="form.appearance.titlePlaceholder" placeholder="Repris du formulaire natif si laissé vide">
@@ -195,18 +193,18 @@
         <input id="opt-emoji" type="text" maxlength="4" style="width:76px;text-align:center;font-size:1.1rem" placeholder="📝">
         <label for="opt-accent" data-i18n="form.appearance.accentLabel">Couleur d'accent</label>
         <div class="row">
-          <input id="opt-accent" type="color" value="#3452e1" style="flex:0 0 60px;padding:4px;height:38px">
-          <button id="opt-accent-reset" type="button" data-i18n="form.appearance.resetColorBtn">Réinitialiser la couleur</button>
+          <input id="opt-accent" type="color" value="#3452e1" style="flex:0 0 60px;min-width:60px;padding:3px;height:30px">
+          <button id="opt-accent-reset" type="button" class="gf-btn gf-btn-lg" data-i18n="form.appearance.resetColorBtn">Réinitialiser la couleur</button>
         </div>
         <label data-i18n="form.appearance.cornerLabel">Forme des coins (page du répondant)</label>
-        <div class="seg-toggle">
-          <button type="button" class="seg-toggle-btn" data-corner="soft" data-i18n="form.appearance.cornerSoft">Arrondi doux</button>
-          <button type="button" class="seg-toggle-btn" data-corner="bold" data-i18n="form.appearance.cornerBold">Arrondi prononcé</button>
+        <div class="seg">
+          <button type="button" class="seg-btn" data-corner="soft" data-i18n="form.appearance.cornerSoft">Arrondi doux</button>
+          <button type="button" class="seg-btn" data-corner="bold" data-i18n="form.appearance.cornerBold">Arrondi prononcé</button>
         </div>
         <label style="margin-top:16px" data-i18n="form.appearance.moodLabel">Ambiance de fond (page du répondant)</label>
-        <div class="seg-toggle">
-          <button type="button" class="seg-toggle-btn" data-mood="flat" data-i18n="form.appearance.moodFlat">Neutre</button>
-          <button type="button" class="seg-toggle-btn" data-mood="tinted" data-i18n="form.appearance.moodTinted">Bandeau teinté</button>
+        <div class="seg">
+          <button type="button" class="seg-btn" data-mood="flat" data-i18n="form.appearance.moodFlat">Neutre</button>
+          <button type="button" class="seg-btn" data-mood="tinted" data-i18n="form.appearance.moodTinted">Bandeau teinté</button>
         </div>
         <label class="toggle" style="margin-top:16px"><input type="checkbox" id="opt-progress"><span class="toggle-track"><span class="toggle-thumb"></span></span><span data-i18n="form.appearance.progressLabel">Afficher une barre de progression</span></label>
         <label for="opt-submit" style="margin-top:16px" data-i18n="form.appearance.submitLabel">Texte du bouton d'envoi</label>
@@ -219,7 +217,7 @@
 
         <hr class="divider">
 
-        <h3 data-i18n="form.internal.heading">Mode interne</h3>
+        <h3 class="gf-section-title" data-i18n="form.internal.heading">Mode interne</h3>
         <p class="muted" data-i18n="form.internal.desc">Pour un formulaire ouvert directement sur une page de ce document Grist (pas via le lien public), par des personnes qui ont déjà un compte et un accès au document. Permet de réserver certaines questions à certaines adresses. Donnez d'abord à ces personnes un accès en écriture au document (règle d'accès ou rôle Éditeur) : sans ça, le mode interne ne peut pas fonctionner pour elles. Confort d'affichage, pas une protection : seules les règles d'accès du document protègent vraiment une donnée sensible.</p>
         <label class="toggle"><input type="checkbox" id="opt-internal-mode"><span class="toggle-track"><span class="toggle-thumb"></span></span><span data-i18n="form.internal.toggleLabel">Activer le mode interne</span></label>
         <p id="internal-mode-msg" class="muted"></p>
@@ -232,9 +230,9 @@
   <div id="fill" class="hidden">
     <div class="toolbar" id="fill-toolbar">
       <label class="toggle toolbar-toggle" data-i18n-title="form.respond.testSkipRequiredHint" title="Réservé à vous qui concevez le formulaire : vous pouvez passer les pages et envoyer sans remplir les questions obligatoires. Les personnes qui répondent via le lien public ne sont pas concernées."><input type="checkbox" id="test-skip-required"><span class="toggle-track"><span class="toggle-thumb"></span></span><span data-i18n="form.respond.testSkipRequired">Mode test : ignorer les questions obligatoires</span></label>
-      <button id="edit" type="button" data-i18n="form.respond.configBtn">Configuration</button>
+      <button id="edit" type="button" class="gf-btn" data-i18n="form.respond.configBtn">Configuration</button>
     </div>
-    <div class="theme-row" id="theme-row"><button id="themeToggle" type="button" class="icon-btn" data-i18n-title="form.themeToggleTitle" title="Changer de thème"></button></div>
+    <div class="theme-row" id="theme-row"><button id="themeToggle" type="button" class="gf-btn gf-btn-quiet icon-btn" data-i18n-title="form.themeToggleTitle" title="Changer de thème"></button></div>
     <div id="progress" class="hidden">
       <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
       <p class="muted" id="progress-text"></p>

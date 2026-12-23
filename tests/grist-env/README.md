@@ -336,7 +336,9 @@ Sur un document neuf il accepte lui-même la fenêtre d'accord « Créer la tabl
 question, une seule carte dépliée, « Ajouter une question » toujours à l'écran. Il mesure l'écran **et** le document : ajouter deux
 questions de suite, laisser une question incomplète (repliée, « À compléter », jamais perdue), replier juste après une frappe,
 flèches et glisser-déposer, dupliquer, annuler une carte vierge, supprimer (la question ne revient plus dans le document : avant,
-le champ quitté par la suppression la réenregistrait), clavier, retour de l'aperçu sur la question ouverte.
+le champ quitté par la suppression la réenregistrait), clavier, retour de l'aperçu sur la question ouverte. Il vérifie aussi que
+la liste des types dit ses 19 noms sans défiler, et qu'un bouton grisé (`aria-disabled`, jamais `disabled`) dit sa raison au clic :
+Playwright refuse de cliquer un tel bouton sans `{ force: true }`.
 Dans les autres essais, une question se modifie donc en ouvrant d'abord sa ligne.
 
 ## Préremplir des réponses par l'adresse (4 déc 2026)
