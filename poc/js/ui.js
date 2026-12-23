@@ -2,6 +2,8 @@
 // l'écran vide et le titre viennent du kit ; ne rien en recopier ici.
 import { Components } from '../../kit/js/composants.js';
 import { Grey } from '../../kit/js/grey.js';
+import { I18n } from '../../kit/js/i18n.js';
+import './strings.js';
 
 // Grise un bouton qui ne peut pas servir tout de suite (la raison en infobulle, et au clic) ; raison vide : il redevient normal.
 export const grey = (el, reason) => Components.grey(el, reason);
@@ -28,3 +30,7 @@ export function iconNode(svg) {
   tpl.innerHTML = svg;
   return tpl.content.firstElementChild;
 }
+
+// La suite d'une longue explication, repliée sous « En savoir plus » : la phrase utile reste à l'écran, le détail s'ouvre d'un clic (`.more`, css/widget.css). Même forme que celle écrite
+// dans widget.html. `key` est un texte de strings.js, jamais une donnée du document.
+export const moreHtml = (key) => `<details class="more"><summary>${I18n.t('form.more')}</summary><p>${I18n.t(key)}</p></details>`;

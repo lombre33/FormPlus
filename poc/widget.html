@@ -41,7 +41,7 @@
        (novalidate, submit intercepté, envoi par fetch) ; la redirection d'après envoi passe par
        location.href, que form-action ne concerne pas. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' https://docs.getgrist.com/grist-plugin-api.js https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css; img-src 'self' data: https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/images/; connect-src 'self' https:; font-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>FormPlus</title>
+<title>Form+</title>
 <!-- Consigne GFS 023 : script CLASSIQUE (pas type="module"), avant les feuilles, pour poser
      [data-gfs-pending] avant la première image - voir js/gfs-pending.js. -->
 <script src="js/gfs-pending.js"></script>
@@ -66,7 +66,7 @@
           <button type="button" class="start-tile" data-startgo="existing">
             <span class="start-tile-icon" data-icon="copy"></span>
             <span class="start-tile-title" data-i18n="form.start.existingTitle">Repartir d'un formulaire existant</span>
-            <span class="start-tile-desc" data-i18n="form.start.existingDesc">Utiliser un formulaire natif déjà publié dans ce document. FormPlus en crée une copie dédiée, sans jamais modifier l'original.</span>
+            <span class="start-tile-desc" data-i18n="form.start.existingDesc">Utiliser un formulaire natif déjà publié dans ce document. Form+ en crée une copie dédiée, sans jamais modifier l'original.</span>
           </button>
           <button type="button" class="start-tile" data-startgo="scratch">
             <span class="start-tile-icon" data-icon="plus"></span>
@@ -94,12 +94,12 @@
         <div id="scratch-new-fields" style="margin-top:10px">
           <label for="scratchTable" data-i18n="form.scratch.newNameLabel">Nom de la nouvelle table, réponses par défaut</label>
           <input id="scratchTable" type="text" value="Réponses" data-i18n-placeholder="form.scratch.defaultTableName" placeholder="Réponses">
-          <p class="muted" style="margin-top:4px" data-i18n="form.scratch.newNameHint">Si une table de ce nom existe déjà, elle est réutilisée ; sinon FormPlus la crée pour vous.</p>
+          <p class="muted" style="margin-top:4px" data-i18n="form.scratch.newNameHint">Si une table de ce nom existe déjà, elle est réutilisée ; sinon Form+ la crée pour vous.</p>
         </div>
         <div id="scratch-existing-fields" class="hidden" style="margin-top:10px">
           <label data-i18n="form.scratch.pickExistingLabel">Table à utiliser</label>
           <div class="combo-host" data-combo="scratchExisting"></div>
-          <p class="muted" style="margin-top:4px" data-i18n="form.scratch.existingHint">FormPlus crée un formulaire natif vide sur cette page, relié à cette table existante.</p>
+          <p class="muted" style="margin-top:4px" data-i18n="form.scratch.existingHint">Form+ ajoute à Grist une nouvelle page avec un formulaire vide, relié à cette table existante.</p>
         </div>
         <button id="scratchCreate" type="button" class="gf-btn gf-btn-lg gf-btn-primary" style="margin-top:10px" data-i18n="form.scratch.createBtn">Créer un formulaire natif vide</button>
         <p id="scratch-msg" class="muted"></p>
@@ -167,7 +167,8 @@
         <hr class="divider">
 
         <h3 class="gf-section-title" data-i18n="form.prefill.heading">Lien prérempli</h3>
-        <p class="muted" data-i18n="form.prefill.desc">Préparez une adresse dont certaines réponses sont déjà remplies.</p>
+        <p class="muted" data-i18n="form.prefill.desc">Préparez une adresse dont certaines réponses sont déjà remplies : une invitation par personne, le suivi d’une campagne…</p>
+        <details class="more muted"><summary data-i18n="form.more">En savoir plus</summary><p data-i18n="form.prefill.descMore">Seules les questions marquées « Peut être prérempli par le lien » apparaissent ici. Les valeurs sont écrites dans l’adresse, jamais enregistrées dans le formulaire.</p></details>
         <p id="prefill-empty" class="muted hidden" data-i18n="form.prefill.empty"></p>
         <div id="prefill-builder"></div>
         <div id="prefill-result" class="hidden">
@@ -176,7 +177,8 @@
             <button id="prefill-copy" type="button" class="gf-btn gf-btn-lg" data-i18n="form.prefill.copyBtn">Copier le lien prérempli</button>
             <button id="prefill-open" type="button" class="gf-btn gf-btn-lg" data-i18n="form.prefill.openBtn">Ouvrir</button>
           </div>
-          <p class="muted" data-i18n="form.prefill.syntax"></p>
+          <p class="muted" data-i18n="form.prefill.syntax">À la main, ou depuis une formule Grist : ajoutez &amp;nom=valeur à la fin de l’adresse.</p>
+          <details class="more muted"><summary data-i18n="form.more">En savoir plus</summary><p data-i18n="form.prefill.syntaxMore">Encodez les espaces et les caractères spéciaux (%20, %26…) ; dates au format AAAA-MM-JJ ; pour une liste de choix, répétez le nom (&amp;choix=a&amp;choix=b). Une valeur qui ne correspond à rien est ignorée.</p></details>
         </div>
 
         <hr class="divider">
@@ -218,7 +220,8 @@
         <hr class="divider">
 
         <h3 class="gf-section-title" data-i18n="form.internal.heading">Mode interne</h3>
-        <p class="muted" data-i18n="form.internal.desc">Pour un formulaire ouvert directement sur une page de ce document Grist (pas via le lien public), par des personnes qui ont déjà un compte et un accès au document. Permet de réserver certaines questions à certaines adresses. Donnez d'abord à ces personnes un accès en écriture au document (règle d'accès ou rôle Éditeur) : sans ça, le mode interne ne peut pas fonctionner pour elles. Confort d'affichage, pas une protection : seules les règles d'accès du document protègent vraiment une donnée sensible.</p>
+        <p class="muted" data-i18n="form.internal.desc">Pour un formulaire ouvert directement sur une page de ce document Grist (pas via le lien public), par des personnes qui ont déjà un compte et un accès au document.</p>
+        <details class="more muted"><summary data-i18n="form.more">En savoir plus</summary><p data-i18n="form.internal.descMore">Permet de réserver certaines questions à certaines adresses. Donnez d'abord à ces personnes un accès en écriture au document (règle d'accès ou rôle Éditeur) : sans ça, le mode interne ne peut pas fonctionner pour elles. Confort d'affichage, pas une protection : seules les règles d'accès du document protègent vraiment une donnée sensible.</p></details>
         <label class="toggle"><input type="checkbox" id="opt-internal-mode"><span class="toggle-track"><span class="toggle-thumb"></span></span><span data-i18n="form.internal.toggleLabel">Activer le mode interne</span></label>
         <p id="internal-mode-msg" class="muted"></p>
       </div>
@@ -242,15 +245,15 @@
   </div>
 
   <div id="standalone" class="card hidden">
-    <h1>FormPlus</h1>
-    <p data-i18n="form.standalone.desc1">Cette page est un widget Grist. Ajoutez-la dans un document : Ajouter un widget, Personnalisé, URL personnalisée, puis collez l'adresse de cette page. Niveau d'accès : accès complet, nécessaire au concepteur pour retrouver la page et gérer les questions.</p>
+    <h1>Form+</h1>
+    <p data-i18n="form.standalone.desc1">Cette page est un widget Grist. Dans un document : Ajouter un widget, Personnalisé, URL personnalisée, puis collez l'adresse de cette page. Niveau d'accès : accès complet, pour gérer les questions.</p>
     <p class="muted"><span data-i18n="form.standalone.publicFormA">Pour répondre à un formulaire hors de Grist (sans passer par une page Grist), utilisez</span> <a href="public-form.html">public-form.html</a> <span data-i18n="form.standalone.publicFormB">avec le lien du formulaire après</span> <code>#form=</code><span data-i18n="form.standalone.publicFormC">, ne rend que les champs natifs, pas les questions supplémentaires.</span></p>
     <p class="muted"><span data-i18n="form.standalone.fallbackA">Secours : l'URL du widget peut elle-même contenir le lien du formulaire,</span> <code>widget.html#form=&lt;lien&gt;</code><span data-i18n="form.standalone.fallbackB">. Le mode répondant fonctionne alors même sans options enregistrées.</span></p>
     <details class="muted" style="margin-top:4px"><summary data-i18n="form.diagLabel">Diagnostic</summary><pre id="diag-standalone" style="white-space:pre-wrap;font-size:.8rem">…</pre></details>
   </div>
 
   <div id="test" class="card hidden">
-    <h1>FormPlus · Tests</h1>
+    <h1>Form+ · Tests</h1>
     <p class="muted">Suite de non-régression interne, entièrement hors ligne (API Grist simulée). Ouvrir avec <code>widget.html#test</code>.</p>
     <div id="test-summary"></div>
     <pre id="test-log" style="white-space:pre-wrap;font-size:.82rem"></pre>

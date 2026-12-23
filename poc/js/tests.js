@@ -7,6 +7,7 @@ import { normalizeAmbiance } from '../../kit/js/ambiance-message.js';
 import { paintAmbiance } from '../../kit/js/ambiance-pose.js';
 import { hostContract } from '../../kit/js/host.js';
 import { STRINGS } from './strings.js';
+import { moreHtml } from './ui.js';
 import { KINDS, LAYOUT_KINDS, TABLE_SOURCED_KINDS, FIXED_LIST_KINDS, mapFeatureEnabled, LEAFLET_CDN_URL, LEAFLET_CDN_CSS, LEAFLET_CDN_JS_INTEGRITY, LEAFLET_CDN_CSS_INTEGRITY } from './kinds.js';
 import { applyExtraPrefill, singleValueOf, isAnswered, renderExtraQuestion, renderNativeField, onSubmit, testSkipsRequired, conditionMet, reservationOk, splitIntoPages, wirePages, wireConditions, resolveFormTitle, hasPendingFillAnswers, renderFill, successActions } from './respond.js';
 import {
@@ -4938,6 +4939,29 @@ export async function runTests() {
       .filter(([, v]) => !v || typeof v.fr !== 'string' || !v.fr || typeof v.en !== 'string' || !v.en)
       .map(([k]) => k);
     assertEqual('aucune clé sans français ou sans anglais', missing, []);
+  });
+
+  // Audit d'interface du 23/12, lot 3 : des textes courts, et un seul nom pour l'app.
+  await group('textes : la phrase utile tient en 200 caractères, la suite se replie, et l’app s’appelle « Form+ »', () => {
+    // Ce qu'on lit : sans les balises, un nom de table ou de page compté pour quatre lettres.
+    const read = (t) => t.replace(/<[^>]+>/g, '').replace(/\{\w+\}/g, 'Page');
+    // Seule la fenêtre avant de publier est plus longue : elle dit tout ce que le lien ouvre, et la fenêtre commune du kit n'a pas de repli.
+    const LONG_OK = new Set(['form.editor.publishDisclosureMsg']);
+    const tooLong = Object.entries(STRINGS)
+      .filter(([k]) => !k.endsWith('More') && !LONG_OK.has(k))
+      .flatMap(([k, v]) => ['fr', 'en'].filter((l) => read(v[l]).length > 200).map((l) => `${k} (${l}, ${read(v[l]).length})`));
+    assertEqual('aucun texte de plus de 200 caractères affiché d’un bloc', tooLong, []);
+    const folded = Object.keys(STRINGS).filter((k) => k.endsWith('More'));
+    assertEqual('chaque suite repliée a sa phrase utile', folded.filter((k) => !STRINGS[k.slice(0, -4)]), []);
+    // « FormPlus_Forms », « FormPlus_Respondents » : de vrais noms de tables, à garder tels quels.
+    const oldName = Object.entries(STRINGS).filter(([, v]) => /FormPlus(?!_)/.test(v.fr + v.en)).map(([k]) => k);
+    assertEqual('plus aucun texte ne dit « FormPlus »', oldName, []);
+    const internal = document.querySelector('[data-i18n="form.internal.descMore"]').closest('details.more');
+    assert('le mode interne : la suite est repliée, juste sous sa phrase', internal && !internal.open && internal.previousElementSibling.dataset.i18n === 'form.internal.desc');
+    assertEqual('…et le repli porte le même mot partout', [...document.querySelectorAll('#config details.more > summary')].map((x) => x.textContent).filter((x) => x !== I18n.t('form.more')), []);
+    const body = document.createElement('div');
+    body.innerHTML = moreHtml('form.editor.mapHintMore');
+    assert('moreHtml donne la même forme que la page', !!body.querySelector('details.more:not([open]) > summary + p') && body.querySelector('p').textContent === I18n.t('form.editor.mapHintMore'));
   });
 
   await group('applyBranding : la couleur personnalisée va sur #fill, jamais sur <html>', () => {

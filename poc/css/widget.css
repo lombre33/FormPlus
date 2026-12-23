@@ -87,6 +87,13 @@
   .divider { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
   code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
   details summary { min-height: 24px; padding: 3px 0; cursor: pointer; color: var(--text-muted); font-size: .8rem; }
+  /* « En savoir plus » (ui.js moreHtml) : la suite d'une explication, repliée sous sa phrase utile. */
+  .more { margin: -4px 0 8px; }
+  .more > summary { width: fit-content; color: var(--accent-ink); font-weight: 500; list-style: none; }
+  .more > summary::-webkit-details-marker { display: none; }
+  .more > summary::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); }
+  .more[open] > summary::before { transform: rotate(45deg); }
+  .more > p { margin: 2px 0 6px; }
 
   /* Démarrage : tuiles de choix, un panneau déplié à la fois */
   .start-tiles { display: flex; gap: 12px; flex-wrap: wrap; margin: 4px 0 10px; }
@@ -285,7 +292,7 @@
   .pv-prefill-note { margin: 0 0 12px; font-size: .88rem; }
   .qf-scale-minmax { display: flex; gap: 8px; align-items: center; }
   .qf-scale-minmax input { width: auto; flex: 1; }
-  .qf-signature-hint, .qf-map-hint { margin-top: 6px; }
+  .qf-attachments-hint p, .qf-signature-hint p, .qf-map-hint p { margin: 6px 0; }
 
   /* Image de description (coller ou choisir une pièce jointe Grist, voir image-block.js) */
   .qf-image-editor { margin: 4px 0 8px; }

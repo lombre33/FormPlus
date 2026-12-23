@@ -28,7 +28,7 @@ import { takenParamNames, setKnownNativeParams, markNativeParam, loadPrefillBuil
 import { editorAutosave } from './editor-autosave.js';
 import { modelDraft } from './model-draft.js';
 import { reloadButtonHtml } from './reload.js';
-import { grey, isGrey, busy, markChoice, iconNode } from './ui.js';
+import { grey, isGrey, busy, markChoice, iconNode, moreHtml } from './ui.js';
 
 // ───────────────────────── Configuration (concepteur) ─────────────────────────
 // Exactement 2 façons de commencer, jamais plus :
@@ -1935,9 +1935,9 @@ export async function renderCardBody(id, body) {
       <input type="checkbox" class="qf-allow-capture" ${q?.allowCapture ? 'checked' : ''}>
       <span>${I18n.t('form.editor.allowCaptureOption')}</span>
     </label>
-    <p class="qf-attachments-hint muted hidden">${I18n.t('form.editor.attachmentsHint')}</p>
-    <p class="qf-signature-hint muted hidden">${I18n.t('form.editor.signatureHint')}</p>
-    <p class="qf-map-hint muted hidden">${I18n.t('form.editor.mapHint')}</p>
+    <div class="qf-attachments-hint muted hidden"><p>${I18n.t('form.editor.attachmentsHint')}</p>${moreHtml('form.editor.attachmentsHintMore')}</div>
+    <div class="qf-signature-hint muted hidden"><p>${I18n.t('form.editor.signatureHint')}</p>${moreHtml('form.editor.signatureHintMore')}</div>
+    <div class="qf-map-hint muted hidden"><p>${I18n.t('form.editor.mapHint')}</p>${moreHtml('form.editor.mapHintMore')}</div>
     <button type="button" class="gf-btn gf-btn-sm gf-btn-quiet" data-reveal="condition">${ICONS.branch}<span>${I18n.t('form.editor.conditionButton')}</span></button>
     <div class="qf-condition ${conditionOpen ? '' : 'hidden'}">
       <div class="seg qf-cond-mode hidden">
